@@ -12,6 +12,7 @@ import (
 	"p2p-overlay/internal/protocol/serialization"
 	"p2p-overlay/internal/records"
 	"p2p-overlay/internal/rpc"
+	"sort"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -191,6 +192,46 @@ func TestReplicationReportDoesNotCountLocalCopy(t *testing.T) {
 	r, err = n.PutRecordWithReport(context.Background(), rec)
 	if err == nil || r.Confirmations != 1 || !r.LocalCopy.Acknowledged {
 		t.Fatal("local copy incorrectly satisfied remote quorum")
+	}
+}
+
+func TestReplicationReplacesRejectedStore(t *testing.T) {
+	n := contractNode(t, nil)
+	n.RT = dht.NewRoutingTable(n.ID, 4)
+	codec := serialization.MsgPackCodec{}
+	denied := make(map[nodeid.ID]*atomic.Bool)
+	var ids []nodeid.ID
+	for range 4 {
+		reject := new(atomic.Bool)
+		peer, addr := contractPeer(t, func(_ context.Context, _ nodeid.ID, req *protocol.Frame) (*protocol.Frame, error) {
+			switch req.Type {
+			case protocol.FramePing:
+				return &protocol.Frame{Type: protocol.FramePong}, nil
+			case protocol.FrameFindNodeRequest:
+				b, _ := codec.Marshal(rpc.FindNodeResponse{})
+				return &protocol.Frame{Type: protocol.FrameFindNodeResponse, Payload: b}, nil
+			case protocol.FrameStoreRequest:
+				b, _ := codec.Marshal(rpc.StoreResponse{Success: !reject.Load()})
+				return &protocol.Frame{Type: protocol.FrameStoreResponse, Payload: b}, nil
+			}
+			return nil, fmt.Errorf("unexpected request")
+		})
+		id := peer.NodeID()
+		if err := n.AddContactForTest(context.Background(), id, addr); err != nil {
+			t.Fatal(err)
+		}
+		denied[id] = reject
+		ids = append(ids, id)
+	}
+	now := time.Now()
+	rec := &records.NodeRecord{NodeID: n.ID, PublicKey: n.Identity.PublicKey, Addresses: []string{n.Addr()}, Seq: 1, IssuedAt: now.Unix(), ExpiresAt: now.Add(time.Minute).Unix()}
+	rec.Sign(n.Identity)
+	key := rec.DHTKey()
+	sort.Slice(ids, func(i, j int) bool { return nodeid.Less(ids[i], ids[j], key) })
+	denied[ids[0]].Store(true)
+	report, err := n.PutRecordWithReport(context.Background(), rec)
+	if err != nil || report.Confirmations != 3 || len(report.Replaced) != 1 || report.Replaced[0].NodeID != ids[0].String() || report.Holders[2].NodeID != ids[3].String() {
+		t.Fatalf("expected next-nearest replacement: %+v %v", report, err)
 	}
 }
 

@@ -17,5 +17,6 @@ dht:
   republish_interval: 60s
 bootstrap:
   scheme: ring
-  peers:
-    - 127.0.0.1:9101
+  peers: ["127.0.0.1:9101"]
+  pins:
+    "127.0.0.1:9101": "env:P2P_RING_NEIGHBOR_ID"

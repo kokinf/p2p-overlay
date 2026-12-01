@@ -1,0 +1,18 @@
+{
+  "marker": "relay-check-3a34ada20674",
+  "tunnel": "bea794f8c1b61657b993b289055782d7",
+  "sequence": 1,
+  "path": [
+    "b5d38b51db95101d3b6ac11836e0c6270fde43035b958ddd974a63e1ef781921",
+    "3e76d06e33375777415d7e40b9ae8949c153a1fbf2d12ac685bd857ac7276e68",
+    "1529982b9267febaf4bf12981d4ec23be527e2c5a91c46a5a9bd2c08a43520db",
+    "ff2717ee5068415fad5589c8b785a54461cc8dbf8ca2acd23705550e56891b1b",
+    "1ae327707c251d7d0f6dbf74bf7c78c30e3f934d13f3c666aca88cda3877092b"
+  ],
+  "capture_node": "1529982b9267febaf4bf12981d4ec23be527e2c5a91c46a5a9bd2c08a43520db",
+  "packets_in_window": 354,
+  "plaintext_present": false,
+  "delivery_utc": "2026/12/01 15:09:28",
+  "sha256": "811532a767a3153a37785676d8b91a3bb738fd4e5a0ec92ff442043619e157d7",
+  "image": "sha256:5fefb68053bcc993963bfdc8cd76cd05ab08c7876bac5713fefe606180cecc5d"
+}

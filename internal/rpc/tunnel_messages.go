@@ -17,13 +17,14 @@ type TunnelBuildRequest struct {
 }
 
 type TunnelBuildResponse struct {
-	TunnelID       []byte `msgpack:"tunnel_id"`
-	HopIndex       int    `msgpack:"hop_index"`
-	Accepted       bool   `msgpack:"accepted"`
-	Reason         string `msgpack:"reason,omitempty"`
-	ReceiverID     []byte `msgpack:"receiver_id,omitempty"`
-	ReceiverSig    []byte `msgpack:"receiver_sig"`
-	ReceiverE2EPub []byte `msgpack:"receiver_e2e_pub,omitempty"`
+	RelayIDs       [][]byte `msgpack:"relay_ids,omitempty"`
+	TunnelID       []byte   `msgpack:"tunnel_id"`
+	HopIndex       int      `msgpack:"hop_index"`
+	Accepted       bool     `msgpack:"accepted"`
+	Reason         string   `msgpack:"reason,omitempty"`
+	ReceiverID     []byte   `msgpack:"receiver_id,omitempty"`
+	ReceiverSig    []byte   `msgpack:"receiver_sig"`
+	ReceiverE2EPub []byte   `msgpack:"receiver_e2e_pub,omitempty"`
 }
 
 type TunnelDataRequest struct {
@@ -47,6 +48,7 @@ type TunnelCloseRequest struct {
 }
 
 type AppMessageRequest struct {
+	IssuedAt  int64  `msgpack:"issued_at"`
 	MessageID []byte `msgpack:"message_id"`
 	Type      string `msgpack:"type"` // text, file_meta, file_block
 	Payload   []byte `msgpack:"payload"`

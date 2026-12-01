@@ -1,0 +1,128 @@
+[
+  {
+    "lookup_id": "7c88937055cc38535afaa206f8ad3fc0",
+    "initiator": "347598392ce833335cfe42e7ee816fecfa4f13033af9b2902aa396c314036c7d",
+    "kind": "node",
+    "target": [
+      24,
+      130,
+      50,
+      45,
+      189,
+      113,
+      15,
+      163,
+      52,
+      8,
+      121,
+      92,
+      136,
+      130,
+      149,
+      101,
+      207,
+      141,
+      241,
+      111,
+      194,
+      57,
+      54,
+      148,
+      192,
+      44,
+      206,
+      136,
+      243,
+      238,
+      167,
+      47
+    ],
+    "initial_closest": [
+      "1882322dbd710fa33408795c88829565cf8df16fc2393694c02cce88f3eea72f"
+    ],
+    "closest": [
+      "1882322dbd710fa33408795c88829565cf8df16fc2393694c02cce88f3eea72f"
+    ],
+    "rpcs": 1,
+    "iterations": 1,
+    "timeouts": 0,
+    "errors": 0,
+    "trace": [
+      {
+        "index": 0,
+        "queried": [
+          "1882322dbd710fa33408795c88829565cf8df16fc2393694c02cce88f3eea72f"
+        ],
+        "replies": 1,
+        "errors": 0,
+        "timeouts": 0
+      }
+    ],
+    "started": "2026-12-01T17:51:18.1452373+03:00",
+    "finished": "2026-12-01T17:51:18.1485361+03:00",
+    "duration_ms": 3
+  },
+  {
+    "lookup_id": "fcb5dcd9c22879fa718dc705e6566243",
+    "initiator": "347598392ce833335cfe42e7ee816fecfa4f13033af9b2902aa396c314036c7d",
+    "kind": "node",
+    "target": [
+      24,
+      130,
+      50,
+      45,
+      189,
+      113,
+      15,
+      163,
+      52,
+      8,
+      121,
+      92,
+      136,
+      130,
+      149,
+      101,
+      207,
+      141,
+      241,
+      111,
+      194,
+      57,
+      54,
+      148,
+      192,
+      44,
+      206,
+      136,
+      243,
+      238,
+      167,
+      47
+    ],
+    "initial_closest": [
+      "1882322dbd710fa33408795c88829565cf8df16fc2393694c02cce88f3eea72f"
+    ],
+    "closest": [
+      "1882322dbd710fa33408795c88829565cf8df16fc2393694c02cce88f3eea72f"
+    ],
+    "rpcs": 1,
+    "iterations": 1,
+    "timeouts": 0,
+    "errors": 0,
+    "trace": [
+      {
+        "index": 0,
+        "queried": [
+          "1882322dbd710fa33408795c88829565cf8df16fc2393694c02cce88f3eea72f"
+        ],
+        "replies": 1,
+        "errors": 0,
+        "timeouts": 0
+      }
+    ],
+    "started": "2026-12-01T17:51:19.4495319+03:00",
+    "finished": "2026-12-01T17:51:19.4533827+03:00",
+    "duration_ms": 3
+  }
+]

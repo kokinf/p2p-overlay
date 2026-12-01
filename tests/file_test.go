@@ -18,7 +18,7 @@ import (
 	"p2p-overlay/internal/tunnel"
 )
 
-func startTestNetwork(t *testing.T, n, basePort int) ([]*node.Node, func()) {
+func startTestNetwork(t *testing.T, n, basePort int, codec string, frameLimit int) ([]*node.Node, func()) {
 	t.Helper()
 	var nodes []*node.Node
 	var cancels []context.CancelFunc
@@ -30,7 +30,7 @@ func startTestNetwork(t *testing.T, n, basePort int) ([]*node.Node, func()) {
 				ReadTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second,
 			},
 			Files:    config.FileConfig{DownloadDir: t.TempDir()},
-			Protocol: config.ProtocolConfig{Codec: "msgpack"},
+			Protocol: config.ProtocolConfig{Codec: codec, MaxFramePayload: frameLimit},
 			DHT:      config.DHTConfig{K: 3, Alpha: 3, Replication: 3, RelayStrategy: "random"},
 			Bootstrap: config.BootstrapConfig{
 				Peers: func() []string {
@@ -91,7 +91,7 @@ func startTestNetwork(t *testing.T, n, basePort int) ([]*node.Node, func()) {
 	}
 }
 
-func runFileTransferTest(t *testing.T, size int, basePort int) {
+func runFileTransferTest(t *testing.T, size int, basePort int, codec string, frameLimit int) {
 	t.Helper()
 
 	content := make([]byte, size)
@@ -104,7 +104,7 @@ func runFileTransferTest(t *testing.T, size int, basePort int) {
 		t.Fatalf("write source: %v", err)
 	}
 
-	nodes, stop := startTestNetwork(t, 5, basePort)
+	nodes, stop := startTestNetwork(t, 5, basePort, codec, frameLimit)
 	defer stop()
 
 	sender := nodes[0]
@@ -145,15 +145,19 @@ func runFileTransferTest(t *testing.T, size int, basePort int) {
 }
 
 func TestSendFile_Small(t *testing.T) {
-	runFileTransferTest(t, 1*1024, 9700)
+	runFileTransferTest(t, 1*1024, 9700, "msgpack", 0)
 }
 
 func TestSendFile_Medium(t *testing.T) {
-	runFileTransferTest(t, 100*1024, 9720)
+	runFileTransferTest(t, 100*1024, 9720, "msgpack", 0)
 }
 
 func TestSendFile_Large(t *testing.T) {
-	runFileTransferTest(t, 1024*1024, 9740)
+	runFileTransferTest(t, 1024*1024, 9740, "msgpack", 0)
+}
+
+func TestSendFileWithJSONAndReducedFrameLimit(t *testing.T) {
+	runFileTransferTest(t, 100*1024, 9760, "json", 32768)
 }
 
 func TestFinalizeFile_RejectsCorruptedBlock(t *testing.T) {

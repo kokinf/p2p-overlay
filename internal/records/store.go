@@ -2,7 +2,11 @@ package records
 
 import (
 	"bytes"
+	"encoding/binary"
 	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -15,10 +19,51 @@ var (
 )
 
 type Store struct {
-	now   func() time.Time
-	mu    sync.RWMutex
-	data  map[nodeid.ID]*NodeRecord
-	floor map[nodeid.ID]uint64
+	now      func() time.Time
+	mu       sync.RWMutex
+	data     map[nodeid.ID]*NodeRecord
+	floor    map[nodeid.ID]uint64
+	stateDir string
+}
+
+func OpenStore(stateDir string) (*Store, error) {
+	s := NewStore()
+	s.stateDir = filepath.Join(stateDir, "record-floors")
+	if err := os.MkdirAll(s.stateDir, 0700); err != nil {
+		return nil, err
+	}
+	entries, err := os.ReadDir(s.stateDir)
+	if err != nil {
+		return nil, err
+	}
+	for _, entry := range entries {
+		key, err := nodeid.ParseHex(entry.Name())
+		if err != nil {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(s.stateDir, entry.Name()))
+		if err != nil {
+			return nil, err
+		}
+		if len(data) != 8 {
+			return nil, fmt.Errorf("invalid record sequence floor for %s", key)
+		}
+		s.floor[key] = binary.BigEndian.Uint64(data)
+	}
+	return s, nil
+}
+
+func (s *Store) saveFloor(key nodeid.ID, sequence uint64) error {
+	f, err := os.CreateTemp(s.stateDir, ".floor-")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	_, writeErr := f.Write(binary.BigEndian.AppendUint64(nil, sequence))
+	if err := errors.Join(writeErr, f.Sync(), f.Close()); err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), filepath.Join(s.stateDir, key.String()))
 }
 
 func NewStore() *Store { return NewStoreWithClock(time.Now) }
@@ -59,7 +104,14 @@ func (s *Store) Put(key nodeid.ID, rec *NodeRecord) error {
 		}
 	}
 
-	s.floor[key] = rec.Seq
+	if previous, ok := s.floor[key]; !ok || rec.Seq > previous {
+		if s.stateDir != "" {
+			if err := s.saveFloor(key, rec.Seq); err != nil {
+				return fmt.Errorf("persist record sequence floor: %w", err)
+			}
+		}
+		s.floor[key] = rec.Seq
+	}
 	s.data[key] = Clone(rec)
 	return nil
 }

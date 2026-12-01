@@ -9,6 +9,7 @@ import (
 	"p2p-overlay/internal/config"
 	"p2p-overlay/internal/node"
 	"p2p-overlay/internal/records"
+	"p2p-overlay/internal/tunnel"
 )
 
 func TestTunnelDeliveryAndRecovery(t *testing.T) {
@@ -116,4 +117,18 @@ func TestTunnelDeliveryAndRecovery(t *testing.T) {
 		t.Errorf("Получатель не получил 2-е сообщение")
 	}
 	receiver.AppMu.Unlock()
+	for _, live := range sender.Tunnels.ListSender() {
+		if live.State != tunnel.StateActive {
+			continue
+		}
+		if err := sender.CloseTunnel(context.Background(), live.ID); err != nil {
+			t.Fatal(err)
+		}
+		events := sender.Tunnels.Events()
+		if len(events) < 2 || events[len(events)-2].To != tunnel.StateClosing || events[len(events)-1].To != tunnel.StateDead {
+			t.Fatalf("missing close transitions: %v", events)
+		}
+		return
+	}
+	t.Fatal("no recovered tunnel to close")
 }

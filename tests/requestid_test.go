@@ -31,6 +31,7 @@ func TestRequestIDMismatchNotDelivered(t *testing.T) {
 		Certificates: []tls.Certificate{serverCert},
 		ClientAuth:   tls.RequireAnyClientCert,
 		MinVersion:   tls.VersionTLS13,
+		NextProtos:   []string{"p2p-overlay/1+session"},
 	}
 	tlsLn := tls.NewListener(ln, tlsCfg)
 
@@ -47,11 +48,11 @@ func TestRequestIDMismatchNotDelivered(t *testing.T) {
 				if err != nil {
 					return
 				}
-				_ = f
 				resp := &protocol.Frame{
 					Version:   1,
 					Type:      protocol.FramePong,
 					RequestID: [16]byte{0xDE, 0xAD, 0xBE, 0xEF},
+					Payload:   f.Payload[:rpc.SessionOverhead],
 				}
 				_ = resp.Encode(c)
 			}(c)

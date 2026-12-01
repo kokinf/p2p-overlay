@@ -52,12 +52,14 @@ type Node struct {
 	Tunnels       *tunnel.Manager
 	RelayProfiler *RelayProfiler
 
-	sendMu  sync.Mutex
-	recvMu  sync.Mutex
-	seenApp map[string]bool
-	AppMu   sync.Mutex
-	AppRecv []string
-	AppSent []string
+	recovery     RecoveryObservation
+	sendMu       sync.Mutex
+	recvMu       sync.Mutex
+	seenApp      map[string]int64
+	appReplayDir string
+	AppMu        sync.Mutex
+	AppRecv      []string
+	AppSent      []string
 }
 
 func New(cfg *config.Config) (*Node, error) {
@@ -70,16 +72,20 @@ func New(cfg *config.Config) (*Node, error) {
 	}
 	codec := serialization.ByName(cfg.Protocol.Codec)
 	rt := dht.NewRoutingTable(id.NodeID(), cfg.DHT.K)
+	store, err := records.OpenStore(cfg.Node.StateDir)
+	if err != nil {
+		return nil, err
+	}
 
 	n := &Node{
 		stopCh: make(chan struct{}), runDone: make(chan struct{}),
 		ID:            id.NodeID(),
-		seenApp:       make(map[string]bool),
+		seenApp:       make(map[string]int64),
 		Identity:      id,
 		RT:            rt,
 		Codec:         codec,
 		Config:        cfg,
-		Store:         records.NewStore(),
+		Store:         store,
 		ownedRecords:  make(map[nodeid.ID]*records.NodeRecord),
 		listenerReady: make(chan struct{}),
 		Tunnels:       tunnel.NewManager(),
@@ -87,6 +93,9 @@ func New(cfg *config.Config) (*Node, error) {
 	}
 
 	n.joining.Store(true)
+	if err := n.loadAppReplay(time.Now().Unix()); err != nil {
+		return nil, fmt.Errorf("load application replay state: %w", err)
+	}
 	log.Printf("node %s: RelayStrategy = %s", n.ID, n.Config.DHT.RelayStrategy)
 
 	n.RPC = rpc.NewManagerWithWriteTimeout(id, codec, n.handleRPC, cfg.Node.ReadTimeout, cfg.Node.WriteTimeout)
@@ -453,8 +462,18 @@ func (n *Node) PutRecord(ctx context.Context, rec *records.NodeRecord) error {
 }
 
 func (n *Node) PublishRecord(ctx context.Context, rec *records.NodeRecord) error {
+	if rec == nil || rec.NodeID != n.ID {
+		return errors.New("publication requires a record owned by this node")
+	}
+	key := rec.DHTKey()
 	n.mu.Lock()
-	n.ownedRecords[rec.DHTKey()] = records.Clone(rec)
+	if err := n.Store.Put(key, rec); err != nil {
+		n.mu.Unlock()
+		return err
+	}
+	if existing := n.ownedRecords[key]; existing == nil || records.Compare(rec, existing) > 0 {
+		n.ownedRecords[key] = records.Clone(rec)
+	}
 	n.mu.Unlock()
 	return n.PutRecord(ctx, rec)
 }
@@ -494,7 +513,7 @@ func (n *Node) GetRecord(ctx context.Context, key nodeid.ID) (*records.NodeRecor
 			}
 			bestMu.Unlock()
 			_ = n.addContactWithEviction(ctx, c)
-			return dht.FindValueResult{Record: m.Record}
+			return dht.FindValueResult{}
 		}
 		contacts, err := n.validateContacts(m.Contacts, k)
 		if err != nil {
@@ -503,7 +522,7 @@ func (n *Node) GetRecord(ctx context.Context, key nodeid.ID) (*records.NodeRecor
 		_ = n.addContactWithEviction(ctx, c)
 		return dht.FindValueResult{Contacts: contacts}
 	}
-	_, trace := dht.IterativeLookupValue(ctx, n.RT, key, findFunc)
+	trace := dht.IterativeLookupValue(ctx, n.RT, key, findFunc)
 	n.mu.Lock()
 	n.lookups = append(n.lookups, trace)
 	n.mu.Unlock()
@@ -511,9 +530,17 @@ func (n *Node) GetRecord(ctx context.Context, key nodeid.ID) (*records.NodeRecor
 		return nil, errors.New("record not found")
 	}
 	if err := n.Store.Put(key, best); err != nil {
+		if errors.Is(err, records.ErrSequenceRollback) {
+			if latest, ok := n.Store.Get(key); ok && records.Compare(latest, best) >= 0 {
+				return latest, nil
+			}
+		}
 		return nil, err
 	}
-	return best, nil
+	if latest, ok := n.Store.Get(key); ok {
+		return latest, nil
+	}
+	return nil, records.ErrRecordExpired
 }
 
 func (n *Node) ResolveAlias(ctx context.Context, alias string) (*records.NodeRecord, error) {
@@ -531,6 +558,24 @@ func (n *Node) ResolveAlias(ctx context.Context, alias string) (*records.NodeRec
 		return nil, errors.New("mismatched alias record")
 	}
 	return rec, nil
+}
+
+func (n *Node) PublishAlias(ctx context.Context, alias string) error {
+	alias = records.NormalizeAlias(alias)
+	if alias == "" {
+		return errors.New("empty alias")
+	}
+	seq, err := n.nextRecordSequence()
+	if err != nil {
+		return err
+	}
+	now := time.Now()
+	rec := &records.NodeRecord{
+		NodeID: n.ID, PublicKey: n.Identity.PublicKey, Addresses: []string{n.Addr()},
+		Alias: alias, Seq: seq, IssuedAt: now.Unix(), ExpiresAt: now.Add(n.recordTTL()).Unix(),
+	}
+	rec.Sign(n.Identity)
+	return n.PublishRecord(ctx, rec)
 }
 
 func (n *Node) Stop() {
@@ -602,6 +647,9 @@ func (n *Node) maintenanceLoop(ctx context.Context) {
 		case <-cleanupTicker.C:
 			n.Store.Cleanup()
 			n.Tunnels.Cleanup(time.Now())
+			n.recvMu.Lock()
+			n.pruneAppReplay(time.Now().Unix())
+			n.recvMu.Unlock()
 		case <-republishTicker.C:
 			n.mu.Lock()
 			recordsToRepublish := make([]*records.NodeRecord, 0, len(n.ownedRecords))
@@ -620,15 +668,17 @@ func (n *Node) maintenanceLoop(ctx context.Context) {
 				recordsToRepublish = append(recordsToRepublish, updated)
 			}
 			n.mu.Unlock()
+			var pending sync.WaitGroup
 			for _, rec := range recordsToRepublish {
-				go func(r *records.NodeRecord) {
+				pending.Go(func() {
 					repCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 					defer cancel()
-					if err := n.PutRecord(repCtx, r); err != nil {
+					if err := n.PutRecord(repCtx, rec); err != nil && ctx.Err() == nil {
 						log.Printf("node %s: republish failed: %v", n.ID, err)
 					}
-				}(rec)
+				})
 			}
+			pending.Wait()
 		}
 	}
 }

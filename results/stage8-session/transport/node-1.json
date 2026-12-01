@@ -1,0 +1,31 @@
+{
+  "node": {
+    "port": 61022,
+    "state_dir": "C:\\dev\\projects\\p2p-overlay\\run\\final-session-check\\transport-verified\\state\\node-1",
+    "read_timeout": "300ms",
+    "write_timeout": "1s"
+  },
+  "dht": {
+    "k": 3,
+    "refresh_interval": "30s"
+  },
+  "protocol": {
+    "version": 1,
+    "codec": "msgpack"
+  },
+  "admission": {
+    "mode": "allowlist",
+    "node_ids": [
+      "1882322dbd710fa33408795c88829565cf8df16fc2393694c02cce88f3eea72f",
+      "347598392ce833335cfe42e7ee816fecfa4f13033af9b2902aa396c314036c7d"
+    ]
+  },
+  "bootstrap": {
+    "peers": [
+      "127.0.0.1:61021"
+    ],
+    "pins": {
+      "127.0.0.1:61021": "1882322dbd710fa33408795c88829565cf8df16fc2393694c02cce88f3eea72f"
+    }
+  }
+}

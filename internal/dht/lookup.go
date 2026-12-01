@@ -50,9 +50,8 @@ func IterativeLookup(ctx context.Context, rt *RoutingTable, target nodeid.ID, fi
 	failed := make(map[nodeid.ID]bool)
 	queried[rt.Self()] = true
 
-	var shortlist []*Contact
-	shortlist = append(shortlist, rt.Closest(target, 0)...)
-	for _, c := range rt.Closest(target, 0) {
+	shortlist := rt.Closest(target, 0)
+	for _, c := range shortlist {
 		res.InitialClosest = append(res.InitialClosest, c.ID.String())
 	}
 
@@ -126,6 +125,9 @@ func IterativeLookup(ctx context.Context, rt *RoutingTable, target nodeid.ID, fi
 			}
 		}
 		res.Trace = append(res.Trace, trace)
+		if queried[target] && containsContact(shortlist, target) {
+			break
+		}
 	}
 
 	sort.Slice(shortlist, func(i, j int) bool {
@@ -173,14 +175,13 @@ func isTimeout(err error) bool {
 }
 
 type FindValueResult struct {
-	Record   []byte
 	Contacts []*Contact
 	Err      error
 }
 
 type FindValueFunc func(ctx context.Context, c *Contact, key nodeid.ID) FindValueResult
 
-func IterativeLookupValue(ctx context.Context, rt *RoutingTable, key nodeid.ID, find FindValueFunc) ([]byte, *LookupResult) {
+func IterativeLookupValue(ctx context.Context, rt *RoutingTable, key nodeid.ID, find FindValueFunc) *LookupResult {
 	started := time.Now()
 	res := newLookupResult(rt, key, "value", started)
 
@@ -188,9 +189,8 @@ func IterativeLookupValue(ctx context.Context, rt *RoutingTable, key nodeid.ID, 
 	failed := make(map[nodeid.ID]bool)
 	queried[rt.Self()] = true
 
-	var shortlist []*Contact
-	shortlist = append(shortlist, rt.Closest(key, 0)...)
-	for _, c := range rt.Closest(key, 0) {
+	shortlist := rt.Closest(key, 0)
+	for _, c := range shortlist {
 		res.InitialClosest = append(res.InitialClosest, c.ID.String())
 	}
 
@@ -234,8 +234,6 @@ func IterativeLookupValue(ctx context.Context, rt *RoutingTable, key nodeid.ID, 
 			}(c)
 		}
 
-		var foundRecord []byte
-
 		for range batch {
 			r := <-ch
 			res.RPCs++
@@ -255,10 +253,6 @@ func IterativeLookupValue(ctx context.Context, rt *RoutingTable, key nodeid.ID, 
 			trace.Replies++
 			rt.Touch(r.contact.ID)
 
-			if len(r.res.Record) > 0 && foundRecord == nil {
-				foundRecord = r.res.Record
-			}
-
 			for _, nc := range r.res.Contacts {
 				if nc.ID == rt.Self() || failed[nc.ID] {
 					continue
@@ -271,13 +265,6 @@ func IterativeLookupValue(ctx context.Context, rt *RoutingTable, key nodeid.ID, 
 
 		res.Trace = append(res.Trace, trace)
 
-		if foundRecord != nil {
-			res.Finished = time.Now()
-			res.DurationMS = res.Finished.Sub(res.Started).Milliseconds()
-			res.Iterations = len(res.Trace)
-			return foundRecord, res
-		}
-
 		sort.Slice(shortlist, func(i, j int) bool {
 			return nodeid.Less(shortlist[i].ID, shortlist[j].ID, key)
 		})
@@ -289,7 +276,7 @@ func IterativeLookupValue(ctx context.Context, rt *RoutingTable, key nodeid.ID, 
 	res.Finished = time.Now()
 	res.DurationMS = res.Finished.Sub(res.Started).Milliseconds()
 	res.Iterations = len(res.Trace)
-	return nil, res
+	return res
 }
 
 func newLookupResult(rt *RoutingTable, target nodeid.ID, kind string, started time.Time) *LookupResult {

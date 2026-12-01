@@ -1,0 +1,11 @@
+mode,operation,n,success,warm_n,warm_mean_ms,warm_median_ms,warm_min_ms,warm_max_ms
+baseline-random,lookup,6,6,5,0.6,1,0,1
+baseline-random,message,6,6,5,35.4,38,23,43
+baseline-rating,lookup,6,6,5,0.6,0,0,2
+baseline-rating,message,6,6,5,33.8,34,25,46
+degraded-random,lookup,6,6,5,0.2,0,0,1
+degraded-random,message,6,6,5,360.2,347,332,425
+degraded-rating,lookup,6,6,5,0,0,0,0
+degraded-rating,message,6,6,5,16.4,18,12,21
+restricted-random,lookup,6,6,5,0.4,0,0,1
+restricted-random,message,6,6,5,27.2,23,14,49

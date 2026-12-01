@@ -12,7 +12,7 @@ import (
 )
 
 func TestThreeRemoteStoreResults(t *testing.T) {
-	nodes, stop := startTestNetwork(t, 6, mustFreePort(t))
+	nodes, stop := startTestNetwork(t, 6, mustFreePort(t), "msgpack", 0)
 	defer stop()
 	owner := nodes[0]
 	rec := &records.NodeRecord{NodeID: owner.ID, PublicKey: owner.Identity.PublicKey, Addresses: []string{owner.Addr()}, Seq: uint64(time.Now().UnixNano()), IssuedAt: time.Now().Unix(), ExpiresAt: time.Now().Add(time.Minute).Unix()}

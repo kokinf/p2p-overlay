@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math/rand"
 	"os"
 	"p2p-overlay/internal/config"
 	"p2p-overlay/internal/dht"
@@ -14,35 +15,50 @@ import (
 	"p2p-overlay/internal/records"
 	"p2p-overlay/internal/rpc"
 	"path/filepath"
+	"slices"
+	"sort"
 	"strconv"
 	"testing"
 	"time"
 )
 
 type acceptanceRun struct {
-	Replication        *node.ReplicationReport
-	StoppedCandidate   string
-	CandidateStoppedAt time.Time
-	CandidateFailure   bool
-	CandidateTrace     *dht.LookupResult
-	N, K               int
-	Scheme             string
-	Repetition         int
-	Started            time.Time
-	ConvergenceMS      int64
-	Rounds             []acceptanceRound
-	Lookups            []*dht.LookupResult
-	FullTables         int
-	Holders            []string
-	StoppedHolder      string
-	SeedLookup         bool
-	SeedValue          bool
-	HolderValue        bool
-	RelayRecovery      bool
-	RecoveryMS         int64
-	WarmMessageMS      []float64
-	FirstMessageMS     float64
-	Events             any
+	FaultAt                               time.Time
+	Recovery                              node.RecoveryObservation
+	DetectionMS                           float64
+	WarmFrameBytes, WarmPayloadBytes      uint64
+	ColdConnectMS, ColdPingMS, WarmPingMS float64
+	ClosestEligible                       []string
+	ControlSeed                           int64
+	ControlOffset                         int
+	BuildMS                               float64
+	StoppedRelay                          string
+	Replication                           *node.ReplicationReport
+	StoppedCandidate                      string
+	CandidateStoppedAt                    time.Time
+	CandidateFailure                      bool
+	CandidateTrace                        *dht.LookupResult
+	N, K                                  int
+	Scheme                                string
+	Repetition                            int
+	Started                               time.Time
+	NodeReadyOrder                        []int
+	BootstrapPeers                        [][]string
+	ConvergenceMS                         int64
+	Rounds                                []acceptanceRound
+	Lookups                               []*dht.LookupResult
+	FullTables                            int
+	Holders                               []string
+	StoppedHolder                         string
+	SeedLookup                            bool
+	SeedValue                             bool
+	HolderValue                           bool
+	RelayRecovery                         bool
+	RecoveryMS                            int64
+	WarmMessageMS                         []float64
+	FirstMessageMS                        float64
+	FirstAfterReconnectMS                 float64
+	Events                                any
 }
 type acceptanceRound struct {
 	At       time.Time
@@ -102,20 +118,25 @@ func TestAcceptanceMatrix(t *testing.T) {
 		n, k   int
 		scheme string
 	}{{15, 3, "star"}, {15, 3, "ring"}, {21, 4, "star"}, {21, 4, "ring"}, {21, 4, "tree"}, {21, 4, "multi-seed"}}
-	for _, c := range cases {
-		if raw := os.Getenv("P2P_ACCEPTANCE_N"); raw != "" && raw != strconv.Itoa(c.n) {
-			continue
-		}
-		if raw := os.Getenv("P2P_ACCEPTANCE_SCHEME"); raw != "" && raw != c.scheme {
-			continue
-		}
-		for rep := 0; rep < repeats; rep++ {
+	fixtures := make(map[[2]int][]string)
+	matrix := t
+	for rep := 0; rep < repeats; rep++ {
+		for offset := range cases {
+			c := cases[(offset+rep)%len(cases)]
+			if raw := os.Getenv("P2P_ACCEPTANCE_N"); raw != "" && raw != strconv.Itoa(c.n) {
+				continue
+			}
+			if raw := os.Getenv("P2P_ACCEPTANCE_SCHEME"); raw != "" && raw != c.scheme {
+				continue
+			}
 			t.Run(fmt.Sprintf("n%d-%s-%d", c.n, c.scheme, rep), func(t *testing.T) {
 				dir := filepath.Join(root, fmt.Sprintf("n%d-%s-%d", c.n, c.scheme, rep))
 				if err := os.MkdirAll(dir, 0755); err != nil {
 					t.Fatal(err)
 				}
 				report := acceptanceRun{N: c.n, K: c.k, Scheme: c.scheme, Repetition: rep, Started: time.Now()}
+				report.ControlSeed = 8100 + int64(rep)
+				report.ControlOffset = 1 + rand.New(rand.NewSource(report.ControlSeed)).Intn(c.n-1)
 				defer func() { writeAcceptance(t, filepath.Join(dir, "scenario.json"), report) }()
 				nodes := make([]*node.Node, c.n)
 				cancels := make([]context.CancelFunc, c.n)
@@ -134,13 +155,34 @@ func TestAcceptanceMatrix(t *testing.T) {
 				}
 				stateDirs := make([]string, c.n)
 				identities := make([]*identity.Identity, c.n)
+				fixtureKey := [2]int{c.n, rep}
+				if fixtures[fixtureKey] == nil {
+					for range c.n {
+						dir := matrix.TempDir()
+						if _, err := identity.LoadOrCreate(dir); err != nil {
+							t.Fatal(err)
+						}
+						fixtures[fixtureKey] = append(fixtures[fixtureKey], dir)
+					}
+				}
+				admitted := make([]string, c.n)
 				for i := range nodes {
 					stateDirs[i] = t.TempDir()
+					for _, name := range []string{"identity.pub", "identity.key"} {
+						data, err := os.ReadFile(filepath.Join(fixtures[fixtureKey][i], name))
+						if err != nil {
+							t.Fatal(err)
+						}
+						if err := os.WriteFile(filepath.Join(stateDirs[i], name), data, 0600); err != nil {
+							t.Fatal(err)
+						}
+					}
 					var err error
 					identities[i], err = identity.LoadOrCreate(stateDirs[i])
 					if err != nil {
 						t.Fatal(err)
 					}
+					admitted[i] = identities[i].NodeID().String()
 				}
 				for i := range nodes {
 					pins := make(map[string]string)
@@ -173,6 +215,8 @@ func TestAcceptanceMatrix(t *testing.T) {
 						}
 					}
 					cfg := &config.Config{Node: config.NodeConfig{Port: ports[i], StateDir: stateDirs[i], ReadTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second}, Protocol: config.ProtocolConfig{Codec: "msgpack"}, DHT: config.DHTConfig{K: c.k, Alpha: 3, Replication: 3, TTLSeconds: 180, RefreshInterval: 2 * time.Second, RepublishInterval: 60 * time.Second}, Tunnel: config.TunnelConfig{Relays: 3, PoolSize: 3}, Bootstrap: config.BootstrapConfig{Pins: pins, Scheme: c.scheme, Peers: peers}}
+					cfg.Admission = config.AdmissionConfig{Mode: "allowlist", NodeIDs: admitted}
+					report.BootstrapPeers = append(report.BootstrapPeers, peers)
 					var err error
 					nodes[i], err = node.New(cfg)
 					if err != nil {
@@ -199,11 +243,16 @@ func TestAcceptanceMatrix(t *testing.T) {
 						stop(i)
 					}
 				}()
+				ready := make(chan int, c.n)
 				for i := range nodes {
 					ctx, cancel := context.WithCancel(context.Background())
 					cancels[i] = cancel
 					done[i] = make(chan error, 1)
 					go func(i int) { done[i] <- nodes[i].Run(ctx) }(i)
+					go func(i int) { _ = nodes[i].Addr(); ready <- i }(i)
+				}
+				for range nodes {
+					report.NodeReadyOrder = append(report.NodeReadyOrder, <-ready)
 				}
 				stable := 0
 				lastContacts := 0
@@ -211,7 +260,8 @@ func TestAcceptanceMatrix(t *testing.T) {
 				for time.Now().Before(deadline) {
 					round := acceptanceRound{At: time.Now(), Total: c.n}
 					for i, n := range nodes {
-						if found(lookupAcceptance(n, nodes[(i+7)%c.n].ID), nodes[(i+7)%c.n].ID) {
+						target := nodes[(i+report.ControlOffset)%c.n].ID
+						if found(lookupAcceptance(n, target), target) {
 							round.Success++
 						}
 						round.Contacts += len(n.RT.Closest(n.ID, 0))
@@ -232,44 +282,52 @@ func TestAcceptanceMatrix(t *testing.T) {
 					t.Fatal("operational convergence not reached")
 				}
 				report.ConvergenceMS = time.Since(report.Started).Milliseconds()
-				for _, n := range nodes {
-					if len(n.RT.Closest(n.ID, 0)) >= c.n-1 {
+				for i, n := range nodes {
+					snapshot := n.RoutingTableSnapshot()
+					contacts := 0
+					for _, bucket := range snapshot {
+						contacts += len(bucket.Contacts)
+					}
+					writeAcceptance(t, filepath.Join(dir, fmt.Sprintf("ready-buckets-%02d.json", i)), snapshot)
+					if contacts >= c.n-1 {
 						report.FullTables++
 					}
 				}
 				if report.FullTables*5 > c.n {
 					t.Fatal("degenerate routing tables")
 				}
-				for pass := 0; pass < 3 && len(report.Lookups) < 30; pass++ {
+				for step := 1; step < len(nodes) && len(report.Lookups) < 30; step++ {
 					for i, n := range nodes {
-						for j, target := range nodes {
-							if i == j || len(report.Lookups) >= 30 {
-								continue
-							}
-							known := false
-							for _, ct := range n.RT.Closest(target.ID, 0) {
-								if ct.ID == target.ID {
-									known = true
-								}
-							}
-							if known {
-								continue
-							}
-							res := lookupAcceptance(n, target.ID)
-
-							intermediate := false
-							for _, it := range res.Trace {
-								for _, id := range it.Queried {
-									if id != target.ID.String() {
-										intermediate = true
-									}
-								}
-							}
-							if !intermediate {
-								t.Fatal("no intermediate DHT node")
-							}
-							report.Lookups = append(report.Lookups, res)
+						if len(report.Lookups) >= 30 {
+							break
 						}
+						target := nodes[(i+step)%len(nodes)]
+						known := false
+						for _, ct := range n.RT.Closest(target.ID, 0) {
+							if ct.ID == target.ID {
+								known = true
+							}
+						}
+						if known {
+							continue
+						}
+						res := lookupAcceptance(n, target.ID)
+						if slices.Contains(res.InitialClosest, target.ID.String()) {
+							continue
+						}
+
+						intermediate := false
+						for _, it := range res.Trace {
+							for _, id := range it.Queried {
+								if id != target.ID.String() {
+									intermediate = true
+								}
+							}
+						}
+						if !intermediate {
+							t.Fatal("no intermediate DHT node")
+						}
+						report.Lookups = append(report.Lookups, res)
 					}
 				}
 				if len(report.Lookups) < 30 {
@@ -390,16 +448,44 @@ func TestAcceptanceMatrix(t *testing.T) {
 				if count < 3 {
 					t.Fatal("pool contains fewer than three active tunnels")
 				}
+				for _, tun := range active {
+					for i, hop := range tun.Path[:len(tun.Path)-1] {
+						for _, member := range nodes {
+							if member.ID == hop.ID {
+								member.RPC.Disconnect(tun.Path[i+1].ID)
+							}
+						}
+					}
+				}
+				ctx, cancel = context.WithTimeout(context.Background(), 20*time.Second)
+				start = time.Now()
+				err = sender.SendMessage(ctx, receiver.ID, "acceptance-reconnected")
+				report.FirstAfterReconnectMS = float64(time.Since(start).Microseconds()) / 1000
+				cancel()
+				if err != nil {
+					t.Fatal(err)
+				}
+				frameBytes := func() uint64 {
+					var total uint64
+					for _, member := range nodes {
+						total += member.RPC.SentFrameBytes()
+					}
+					return total
+				}
+				before := frameBytes()
 				for i := 0; i < 30; i++ {
 					start = time.Now()
 					ctx, cancel = context.WithTimeout(context.Background(), 10*time.Second)
-					err = sender.SendMessage(ctx, receiver.ID, fmt.Sprintf("acceptance-warm-%d", i))
+					msg := fmt.Sprintf("acceptance-warm-%d", i)
+					report.WarmPayloadBytes += uint64(len(msg))
+					err = sender.SendMessage(ctx, receiver.ID, msg)
 					cancel()
 					if err != nil {
 						t.Fatal(err)
 					}
 					report.WarmMessageMS = append(report.WarmMessageMS, float64(time.Since(start).Microseconds())/1000)
 				}
+				report.WarmFrameBytes = frameBytes() - before
 				signer, err := identity.LoadOrCreate(t.TempDir())
 				if err != nil {
 					t.Fatal(err)
@@ -430,6 +516,19 @@ func TestAcceptanceMatrix(t *testing.T) {
 					}
 					previous = id
 					candidates[raw] = true
+				}
+				var eligible []nodeid.ID
+				for _, member := range nodes {
+					if member.ID != nodes[1].ID && member.ID != rec.NodeID {
+						eligible = append(eligible, member.ID)
+					}
+				}
+				sort.Slice(eligible, func(i, j int) bool { return nodeid.Less(eligible[i], eligible[j], rec.DHTKey()) })
+				for i, id := range eligible[:3] {
+					report.ClosestEligible = append(report.ClosestEligible, id.String())
+					if selected.Holders[i].NodeID != id.String() {
+						t.Fatalf("holder %d: got %s, global oracle %s", i, selected.Holders[i].NodeID, id)
+					}
 				}
 				holderIndex := 0
 				for i, probe := range selected.Probes {
@@ -541,6 +640,8 @@ func TestAcceptanceMatrix(t *testing.T) {
 				if relayIndex < 0 {
 					t.Fatal("relay not identified")
 				}
+				report.StoppedRelay = usedRelay.String()
+				report.FaultAt = time.Now()
 				stop(relayIndex)
 				start = time.Now()
 				ctx, cancel = context.WithTimeout(context.Background(), 25*time.Second)
@@ -551,12 +652,44 @@ func TestAcceptanceMatrix(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
+				report.Recovery = sender.LastRecovery()
+				if report.Recovery.Detected.Before(report.FaultAt) {
+					t.Fatal("missing failure detection")
+				}
+				report.DetectionMS = float64(report.Recovery.Detected.Sub(report.FaultAt).Microseconds()) / 1000
 				report.Events = sender.Tunnels.Events()
 				receiver.AppMu.Lock()
 				received := len(receiver.AppRecv)
 				receiver.AppMu.Unlock()
-				if received != 32 {
-					t.Fatalf("received %d messages, expected 32", received)
+				if received != 33 {
+					t.Fatalf("received %d messages, expected 33", received)
+				}
+				start = time.Now()
+				ctx, cancel = context.WithTimeout(context.Background(), 20*time.Second)
+				_, err = sender.BuildTunnel(ctx, receiver.ID, 3)
+				cancel()
+				if err != nil {
+					t.Fatal(err)
+				}
+				report.BuildMS = float64(time.Since(start).Microseconds()) / 1000
+				probe := rpc.NewManager(sender.Identity, sender.Codec, func(context.Context, nodeid.ID, *protocol.Frame) (*protocol.Frame, error) {
+					return nil, fmt.Errorf("measurement client")
+				}, 5*time.Second)
+				defer probe.Close()
+				ctx, cancel = context.WithTimeout(context.Background(), 10*time.Second)
+				defer cancel()
+				start = time.Now()
+				if err := probe.Connect(ctx, receiver.ID, receiver.Addr()); err != nil {
+					t.Fatal(err)
+				}
+				report.ColdConnectMS = float64(time.Since(start).Microseconds()) / 1000
+				payload, _ := sender.Codec.Marshal(rpc.PingRequest{})
+				for _, metric := range []*float64{&report.ColdPingMS, &report.WarmPingMS} {
+					start = time.Now()
+					if _, err := probe.Call(ctx, receiver.ID, receiver.Addr(), &protocol.Frame{Version: 1, Type: protocol.FramePing, Payload: payload}); err != nil {
+						t.Fatal(err)
+					}
+					*metric = float64(time.Since(start).Microseconds()) / 1000
 				}
 			})
 		}

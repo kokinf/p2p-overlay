@@ -1,0 +1,183 @@
+{
+  "N": 7,
+  "ALPHA": 3,
+  "R": 3,
+  "sources": [
+    {
+      "sha256": "063A68E27EC2526F9D78B785E1FCA8A6155734EDB7560413BDA3CA1DE9721ADD",
+      "path": "C:\\dev\\projects\\p2p-overlay\\run\\final-session-check\\docker-source\\internal\\config\\config.go"
+    },
+    {
+      "sha256": "CC0EE1E192B10772A77822813132C69B72D673DCCFA4B46540BD5F8D6FF4B91D",
+      "path": "C:\\dev\\projects\\p2p-overlay\\run\\final-session-check\\docker-source\\internal\\config\\trust_test.go"
+    },
+    {
+      "sha256": "EAEE2AC1ED9CA1CB8CB43A0EF27D4D349741CBD528B2FC00903E66180C019993",
+      "path": "C:\\dev\\projects\\p2p-overlay\\run\\final-session-check\\docker-source\\internal\\dht\\bucket.go"
+    },
+    {
+      "sha256": "A1FD574C8CC9FA9F95433D69FDD4CB74CDE9426390C18751FA599FC0AB3E2F1B",
+      "path": "C:\\dev\\projects\\p2p-overlay\\run\\final-session-check\\docker-source\\internal\\dht\\contact.go"
+    },
+    {
+      "sha256": "B8664851B7103FA5D444698C9204C5F0F2FF16E854517A94AD2FF226011E692B",
+      "path": "C:\\dev\\projects\\p2p-overlay\\run\\final-session-check\\docker-source\\internal\\dht\\lookup.go"
+    },
+    {
+      "sha256": "4913AB944F2632AA9C390523B4F3EC4993D49874D35D69C9D348B2D78E17B7C8",
+      "path": "C:\\dev\\projects\\p2p-overlay\\run\\final-session-check\\docker-source\\internal\\dht\\routing_table.go"
+    },
+    {
+      "sha256": "7FADBDC919D375A4FFBAB7597A22E53C0C29B38AA9775EFE2BA94430EAEBFD75",
+      "path": "C:\\dev\\projects\\p2p-overlay\\run\\final-session-check\\docker-source\\internal\\identity\\canonical.go"
+    },
+    {
+      "sha256": "36E9D297A375183B8BD28F51FA7D27ED51327BAA2FD69DC61EA01D9A29289AC0",
+      "path": "C:\\dev\\projects\\p2p-overlay\\run\\final-session-check\\docker-source\\internal\\identity\\identity.go"
+    },
+    {
+      "sha256": "EAFF4E042F15AB1822AC382277B2B05098265CC56592F50BC7778900E13607F1",
+      "path": "C:\\dev\\projects\\p2p-overlay\\run\\final-session-check\\docker-source\\internal\\identity\\tls.go"
+    },
+    {
+      "sha256": "351E3DF2FE54D330B0A6505C68D91A5F65C4116B4A9982334228306757C9A8CD",
+      "path": "C:\\dev\\projects\\p2p-overlay\\run\\final-session-check\\docker-source\\internal\\node\\app_replay.go"
+    },
+    {
+      "sha256": "4E5C1510BFBD5C79534EE7BC32231AB4A9D2DEF8AC4C57683555C573D0C28ADD",
+      "path": "C:\\dev\\projects\\p2p-overlay\\run\\final-session-check\\docker-source\\internal\\node\\contact_contract_test.go"
+    },
+    {
+      "sha256": "FB88495106D7F34F52A382511737A940547EA3AA3D84E91873B9E8998FBC0844",
+      "path": "C:\\dev\\projects\\p2p-overlay\\run\\final-session-check\\docker-source\\internal\\node\\contacts.go"
+    },
+    {
+      "sha256": "456D2BEEBE5F7983A6C9982A395B7419AA0F52A11B466ECF3DEDEB31CE7393CF",
+      "path": "C:\\dev\\projects\\p2p-overlay\\run\\final-session-check\\docker-source\\internal\\node\\handlers_tunnel.go"
+    },
+    {
+      "sha256": "2BA19097C68D4A1AC33D5F5EBF10EB9A032EECD9B61913EF2FED85D3EC6BFBB5",
+      "path": "C:\\dev\\projects\\p2p-overlay\\run\\final-session-check\\docker-source\\internal\\node\\lru_test.go"
+    },
+    {
+      "sha256": "D9F82C1954A9ECEB6BB4342C3189C24FEC311311C6DA52C211020014DE14C5BB",
+      "path": "C:\\dev\\projects\\p2p-overlay\\run\\final-session-check\\docker-source\\internal\\node\\metrics.go"
+    },
+    {
+      "sha256": "D3D25431C3CFCF1624584B1807D40B47E2ED3BE52669C96E5A12C5783F16E5C8",
+      "path": "C:\\dev\\projects\\p2p-overlay\\run\\final-session-check\\docker-source\\internal\\node\\node.go"
+    },
+    {
+      "sha256": "D401037B997B67FCBF34C0BF12AC53F2C54053D89B52C96CAB5C9AEEF6319ADE",
+      "path": "C:\\dev\\projects\\p2p-overlay\\run\\final-session-check\\docker-source\\internal\\node\\relay_stats_test.go"
+    },
+    {
+      "sha256": "CF1A67B380A697DBB3DB38DEF56C617770448AB0AE8E7B13C81C4E66192F5826",
+      "path": "C:\\dev\\projects\\p2p-overlay\\run\\final-session-check\\docker-source\\internal\\node\\relay_stats.go"
+    },
+    {
+      "sha256": "C3BC951B8F90A4750BC4D674FEA7308B67E01C935426FE60ECB92F59C2DC2BB1",
+      "path": "C:\\dev\\projects\\p2p-overlay\\run\\final-session-check\\docker-source\\internal\\node\\replication.go"
+    },
+    {
+      "sha256": "E30C6DA9710E9AA14A3BF3CF81D23CDA0A3F7DCC66D1C43FD88DF21CEC9EA7F3",
+      "path": "C:\\dev\\projects\\p2p-overlay\\run\\final-session-check\\docker-source\\internal\\node\\sequence.go"
+    },
+    {
+      "sha256": "06A381700B4A244405828758408D811F0299097528B0C8588A17B120B4C03B2F",
+      "path": "C:\\dev\\projects\\p2p-overlay\\run\\final-session-check\\docker-source\\internal\\node\\tunnel_negative_test.go"
+    },
+    {
+      "sha256": "2AE16ED10F89A7D91FC1F781C7371818B7542E0ED38E8480758CB6A04377873B",
+      "path": "C:\\dev\\projects\\p2p-overlay\\run\\final-session-check\\docker-source\\internal\\node\\tunnel.go"
+    },
+    {
+      "sha256": "FBD2F63B4D3834DCEE14E22D0FA751234EB817AAB52FF5829AECDF25392291D7",
+      "path": "C:\\dev\\projects\\p2p-overlay\\run\\final-session-check\\docker-source\\internal\\nodeid\\nodeid.go"
+    },
+    {
+      "sha256": "13B6474889F9B693E46E2B18CCCA2BD72300CC522A4D1A2D3A96C781667AD864",
+      "path": "C:\\dev\\projects\\p2p-overlay\\run\\final-session-check\\docker-source\\internal\\protocol\\decoder.go"
+    },
+    {
+      "sha256": "CA61C54A255DEE324802BDB364BFE370BB6CC27170EDE2B3112BA3D72FED9296",
+      "path": "C:\\dev\\projects\\p2p-overlay\\run\\final-session-check\\docker-source\\internal\\protocol\\frame.go"
+    },
+    {
+      "sha256": "69DD845186C835BF0485AAEA85ED9194159D03564BE6861EA5DCC9AC300E26B2",
+      "path": "C:\\dev\\projects\\p2p-overlay\\run\\final-session-check\\docker-source\\internal\\protocol\\serialization\\codec.go"
+    },
+    {
+      "sha256": "DBA6B6C03A55411DB2CD129EDC888D5DD6CD9A9715E494A6999F1D5F0DDA1923",
+      "path": "C:\\dev\\projects\\p2p-overlay\\run\\final-session-check\\docker-source\\internal\\protocol\\serialization\\json.go"
+    },
+    {
+      "sha256": "18AC2A5A03A23BB7A8CFD00E9565396799C0A0887A55A251650047714CA3CDA4",
+      "path": "C:\\dev\\projects\\p2p-overlay\\run\\final-session-check\\docker-source\\internal\\protocol\\serialization\\msgpack.go"
+    },
+    {
+      "sha256": "14F03CCAA1F8B198E6C6CE6508534AA96817805881395079D6EDDCC8EC84E828",
+      "path": "C:\\dev\\projects\\p2p-overlay\\run\\final-session-check\\docker-source\\internal\\records\\record.go"
+    },
+    {
+      "sha256": "86A2C269177BF77250D0CB04668DCB98E493CD0441A90C7011A268C8F42F3503",
+      "path": "C:\\dev\\projects\\p2p-overlay\\run\\final-session-check\\docker-source\\internal\\records\\store.go"
+    },
+    {
+      "sha256": "3248B87870684B5B099D0FDDAA3D90A6A7452BA3FD9AEFD8925CDEDE4CCCFEF3",
+      "path": "C:\\dev\\projects\\p2p-overlay\\run\\final-session-check\\docker-source\\internal\\rpc\\conn.go"
+    },
+    {
+      "sha256": "31B0CDBF36970B2F9447BE933A9D972F52F065B1E44641422EB1DABF3CB80BEF",
+      "path": "C:\\dev\\projects\\p2p-overlay\\run\\final-session-check\\docker-source\\internal\\rpc\\manager.go"
+    },
+    {
+      "sha256": "86C0AB6547CDD4E2E92423EAD65FD2BA511DF163F4698A91EEC0ED90731F27DD",
+      "path": "C:\\dev\\projects\\p2p-overlay\\run\\final-session-check\\docker-source\\internal\\rpc\\messages.go"
+    },
+    {
+      "sha256": "D7984CA7BCE1DE32B3C85FD9FFEF84090866517919744E4E7B33949FACA424E4",
+      "path": "C:\\dev\\projects\\p2p-overlay\\run\\final-session-check\\docker-source\\internal\\rpc\\trust_contract_test.go"
+    },
+    {
+      "sha256": "57471ECB988A0F96AA5D254853690BC7ECADF02A93FADFB4BB37959045BAD82B",
+      "path": "C:\\dev\\projects\\p2p-overlay\\run\\final-session-check\\docker-source\\internal\\rpc\\tunnel_messages.go"
+    },
+    {
+      "sha256": "F3D3F44153F152125087A2FE53CEC922987F5CD8367C34A2D9B3F020553F45DD",
+      "path": "C:\\dev\\projects\\p2p-overlay\\run\\final-session-check\\docker-source\\internal\\transport\\tcp.go"
+    },
+    {
+      "sha256": "33F77CFE57410145041A1A2EDC97E87C706B3CC23F85C35BA8E44BA02CCF3CA2",
+      "path": "C:\\dev\\projects\\p2p-overlay\\run\\final-session-check\\docker-source\\internal\\tunnel\\crypto.go"
+    },
+    {
+      "sha256": "F0667EE06E3DA5E5B04A5A3C4168169D7F8AB16DC14042206716B82376717F15",
+      "path": "C:\\dev\\projects\\p2p-overlay\\run\\final-session-check\\docker-source\\internal\\tunnel\\manager.go"
+    },
+    {
+      "sha256": "A3F7678BD86A0D8F86481E8E78A424FCA5AB13C62EA1B69631E8E6458F6F2629",
+      "path": "C:\\dev\\projects\\p2p-overlay\\run\\final-session-check\\docker-source\\internal\\tunnel\\types.go"
+    },
+    {
+      "sha256": "F92B94D6D92BCB1D530E35231530E4540E4124F0ADA0DE6288C140B43D37C89D",
+      "path": "C:\\dev\\projects\\p2p-overlay\\run\\final-session-check\\docker-source\\cmd\\node\\console.go"
+    },
+    {
+      "sha256": "2FFB5A354B605BF7E6841B6F3DA5A6687398E379AEFD8D0ABE65A2EFF6E57B3F",
+      "path": "C:\\dev\\projects\\p2p-overlay\\run\\final-session-check\\docker-source\\cmd\\node\\main.go"
+    }
+  ],
+  "image": "sha256:6e328421077f6ef22d815a4b4d70e4f1fb171011d3e57e97207db2132cc2f7cc",
+  "netem_loss_percent": 2,
+  "netem_delay_ms": 80,
+  "mode_order": [
+    "baseline-random",
+    "baseline-rating",
+    "degraded-random",
+    "degraded-rating",
+    "restricted-random"
+  ],
+  "K": 4,
+  "started_utc": "2026-12-01T14:52:06.2724322Z"
+}

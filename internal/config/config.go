@@ -4,12 +4,14 @@ import (
 	"fmt"
 	"os"
 	"p2p-overlay/internal/nodeid"
+	"strings"
 	"time"
 
 	"gopkg.in/yaml.v3"
 )
 
 type NodeConfig struct {
+	IDBits           int           `yaml:"id_bits"`
 	AdvertiseAddress string        `yaml:"advertise_address"`
 	ID               string        `yaml:"id"`
 	Port             int           `yaml:"port"`
@@ -24,6 +26,8 @@ type ProtocolConfig struct {
 	Codec           string `yaml:"codec"`
 }
 
+const MaxTunnelTTL = 15 * time.Minute
+
 type DHTConfig struct {
 	K                 int           `yaml:"k"`
 	Alpha             int           `yaml:"alpha"`
@@ -35,10 +39,11 @@ type DHTConfig struct {
 }
 
 type TunnelConfig struct {
-	MaxPerSubnet int           `yaml:"max_per_subnet"`
-	Relays       int           `yaml:"relays"`
-	PoolSize     int           `yaml:"pool_size"`
-	TTL          time.Duration `yaml:"ttl"`
+	FailureThreshold int           `yaml:"failure_threshold"`
+	MaxPerSubnet     int           `yaml:"max_per_subnet"`
+	Relays           int           `yaml:"relays"`
+	PoolSize         int           `yaml:"pool_size"`
+	TTL              time.Duration `yaml:"ttl"`
 }
 
 type BootstrapConfig struct {
@@ -59,10 +64,30 @@ type ExperimentConfig struct {
 }
 
 type FileConfig struct {
+	MaxBytes    int64  `yaml:"max_bytes"`
+	BlockBytes  int    `yaml:"block_bytes"`
 	Enabled     *bool  `yaml:"enabled"`
 	DownloadDir string `yaml:"download_dir"`
 }
 
+func (f FileConfig) SizeLimit() int64 {
+	if f.MaxBytes == 0 {
+		return 64 << 20
+	}
+	return f.MaxBytes
+}
+func (f FileConfig) BlockLimit() int {
+	if f.BlockBytes == 0 {
+		return 48 << 10
+	}
+	return f.BlockBytes
+}
+func (t TunnelConfig) FailureLimit() int {
+	if t.FailureThreshold == 0 {
+		return 3
+	}
+	return t.FailureThreshold
+}
 func (f FileConfig) IsEnabled() bool { return f.Enabled == nil || *f.Enabled }
 func (f FileConfig) Directory() string {
 	if f.DownloadDir == "" {
@@ -96,10 +121,25 @@ func Load(path string) (*Config, error) {
 	if err := yaml.Unmarshal(data, &cfg); err != nil {
 		return nil, err
 	}
+	for address, pin := range cfg.Bootstrap.Pins {
+		if name, ok := strings.CutPrefix(pin, "env:"); ok {
+			value, exists := os.LookupEnv(name)
+			if !exists {
+				return nil, fmt.Errorf("missing trusted bootstrap pin %s for %s", name, address)
+			}
+			cfg.Bootstrap.Pins[address] = value
+		}
+	}
 	return &cfg, nil
 }
 
 func (c *Config) Validate() error {
+	if c.Node.IDBits != 0 && c.Node.IDBits != nodeid.Size*8 {
+		return fmt.Errorf("protocol v1 requires 256-bit SHA-256 identities")
+	}
+	if c.Tunnel.FailureThreshold < 0 || c.Files.SizeLimit() < 1 || c.Files.SizeLimit() > 64<<20 || c.Files.BlockLimit() < 1 || c.Files.BlockLimit() > 48<<10 {
+		return fmt.Errorf("invalid file limits or degradation threshold")
+	}
 	if c.Admission.Mode != "" && c.Admission.Mode != "open" && c.Admission.Mode != "allowlist" {
 		return fmt.Errorf("admission mode must be open or allowlist")
 	}
@@ -135,6 +175,9 @@ func (c *Config) Validate() error {
 	}
 	if c.Protocol.MaxFramePayload < 0 || c.Protocol.MaxFramePayload > 65536 {
 		return fmt.Errorf("max_frame_payload must be <=65536")
+	}
+	if c.Tunnel.TTL < 0 || c.Tunnel.TTL > MaxTunnelTTL {
+		return fmt.Errorf("tunnel TTL must be between zero and %s", MaxTunnelTTL)
 	}
 	if c.DHT.Alpha != 0 && c.DHT.Alpha != 3 {
 		return fmt.Errorf("ALPHA must be 3")

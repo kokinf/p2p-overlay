@@ -5,6 +5,9 @@ $root = ".\run\ring"
 New-Item -ItemType Directory -Force -Path $root | Out-Null
 New-Item -ItemType Directory -Force -Path "$root\logs" | Out-Null
 
+$ids = @(& .\node.exe gen-identities $N $root)
+if ($LASTEXITCODE -ne 0 -or $ids.Count -ne $N) { throw "Identity generation failed" }
+
 for ($i = 0; $i -lt $N; $i++) {
     $port = $basePort + $i
     $nextPort = $basePort + (($i + 1) % $N)
@@ -24,6 +27,8 @@ bootstrap:
   scheme: ring
   peers:
   - 127.0.0.1:$nextPort
+  pins:
+    127.0.0.1:${nextPort}: $($ids[($i+1) % $N])
 "@
     Set-Content "$root/config-$i.yaml" $yaml -Encoding UTF8
 }
@@ -34,14 +39,17 @@ for ($i = 0; $i -lt $N; $i++) {
         -ArgumentList "$root/config-$i.yaml" `
         -RedirectStandardOutput "$root/logs/node-$i.out" `
         -RedirectStandardError  "$root/logs/node-$i.err" `
-        -PassThru -NoNewWindow
+        -PassThru -WindowStyle Hidden
     $procs += $p
     Start-Sleep -Milliseconds 400
 }
 
-Start-Sleep -Seconds 10
-
-foreach ($p in $procs) {
-    if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
+try {
+    Start-Sleep -Seconds 10
+    if (@($procs | Where-Object HasExited).Count -gt 0) { throw "A node stopped during bootstrap; see $root/logs" }
+} finally {
+    foreach ($p in $procs) {
+        if (-not $p.HasExited) { $p.Kill(); $p.WaitForExit() }
+    }
 }
 Write-Host "Done. Logs: $root\logs"

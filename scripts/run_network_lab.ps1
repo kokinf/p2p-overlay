@@ -1,4 +1,7 @@
-param([string]$OutputDir = ("results/network-lab-" + (Get-Date -Format "yyyyMMdd-HHmmss")))
+param(
+    [string]$OutputDir = ("results/network-lab-" + (Get-Date -Format "yyyyMMdd-HHmmss")),
+    [ValidateRange(0,4)][int]$OrderOffset = 0
+)
 $ErrorActionPreference = "Stop"
 if ((Test-Path -LiteralPath $OutputDir) -and @(Get-ChildItem -LiteralPath $OutputDir -Force).Count -gt 0) { throw "Choose a new results directory" }
 New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null
@@ -9,11 +12,13 @@ function Check { if ($LASTEXITCODE -ne 0) { throw "External command failed" } }
 go build -o node.exe ./cmd/node; Check
 docker build -t p2p-network-lab:local . *> "$root/build.txt"; Check
 $image = (& docker image inspect --format '{{.Id}}' p2p-network-lab:local); Check
-$manifest = @{image = $image; started_utc = [DateTime]::UtcNow.ToString("o"); N = 7; K = 4; ALPHA = 3; R = 3; netem_delay_ms = 80; netem_loss_percent = 2; sources = @() }
+$modes = @("baseline-random", "baseline-rating", "degraded-random", "degraded-rating", "restricted-random")
+$order = @(0..4 | ForEach-Object { $modes[($_ + $OrderOffset) % $modes.Length] })
+$manifest = @{image = $image; started_utc = [DateTime]::UtcNow.ToString("o"); N = 7; K = 4; ALPHA = 3; R = 3; netem_delay_ms = 80; netem_loss_percent = 2; mode_order = $order; sources = @() }
 $manifest.sources = @(Get-ChildItem internal, cmd -Recurse -Filter *.go | ForEach-Object { @{path = $_.FullName; sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash } })
 $manifest | ConvertTo-Json -Depth 6 | Set-Content "$root/manifest.json" -Encoding utf8
 & ./node.exe gen-identities 7 "$stateRoot/base" | Set-Content "$root/ids.txt"; Check
-foreach ($mode in @("baseline-random", "baseline-rating", "degraded-random", "degraded-rating", "restricted-random")) {
+foreach ($mode in $order) {
     $dir = Join-Path $root $mode
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
     Copy-Item "$root/ids.txt" "$dir/ids.txt"

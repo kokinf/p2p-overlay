@@ -2,6 +2,8 @@ package tests
 
 import (
 	"bytes"
+	"errors"
+	"io"
 	"strings"
 	"testing"
 
@@ -30,6 +32,17 @@ func TestPartialHeader(t *testing.T) {
 	_, err := protocol.DecodeFrameHeader(header)
 	if err == nil {
 		t.Fatal("expected error for partial header")
+	}
+}
+
+func TestPartialPayload(t *testing.T) {
+	var wire bytes.Buffer
+	if err := (&protocol.Frame{Version: 1, Type: protocol.FramePing, Payload: []byte("body")}).Encode(&wire); err != nil {
+		t.Fatal(err)
+	}
+	wire.Truncate(wire.Len() - 1)
+	if _, err := protocol.NewStreamDecoder(&wire).ReadFrame(); !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Fatalf("expected truncated payload, got %v", err)
 	}
 }
 

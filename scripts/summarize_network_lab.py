@@ -5,7 +5,7 @@ for mode in ['baseline-random','baseline-rating','degraded-random','degraded-rat
  log=(a.dir/mode/'node-0.log').read_text(encoding='utf-8-sig')
  all_log=(a.dir/mode/'all.log').read_text(encoding='utf-8-sig')
  receiver=(a.dir/mode/'ids.txt').read_text(encoding='utf-8-sig').splitlines()[3]
- deliveries=len(re.findall(r'\[APP\] '+receiver+r':',all_log))
+ deliveries=len(re.findall(r'\[APP\] '+receiver+r'(?: tunnel=[0-9a-f]+ seq=\d+)?:',all_log))
  hops={}
  for relay,tid,seq in re.findall(r'\[TUNNEL_HOP\] node=([0-9a-f]+) tunnel=([0-9a-f]+) seq=(\d+)',all_log):hops.setdefault((tid,seq),set()).add(relay)
  if deliveries!=6 or len(hops)!=6 or any(len(v)!=3 for v in hops.values()):raise SystemExit(f'Missing delivery or three-hop forwarding evidence: {mode}')

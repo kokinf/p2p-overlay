@@ -1,0 +1,173 @@
+{
+  "commit": "026e9c6e5e08ef25a5ee6959d2df2166b8fc4cb2",
+  "go": "go version go1.27.1 windows/amd64",
+  "host": "Windows-11-10.0.26300-SP0",
+  "source_sha256": {
+    "cmd/node/console.go": "0adae025f94ad2cddb0d0b6e8a40a71a2af0eebbd0a5708a5528c1193b491cab",
+    "cmd/node/main.go": "2ffb5a354b605bf7e6841b6f3da5a6687398e379aefd8d0abe65a2eff6e57b3f",
+    "go.mod": "5de236c5cf4ffab6794e52916a53d989bf7efc16d10130535d4984d66d00fb34",
+    "go.sum": "e3347a6a9025df6e600d86852c620584b15588b0334bcbc4d6162fbd4a3d20d8",
+    "internal/config/config.go": "09e5d53754ed71baa785dcdcca185c69ef04ba27d7410cc278710955137a89d2",
+    "internal/config/trust_test.go": "cc0ee1e192b10772a77822813132c69b72d673dccfa4b46540bd5f8d6ff4b91d",
+    "internal/dht/bucket.go": "eaee2ac1ed9ca1cb8cb43a0ef27d4d349741cbd528b2fc00903e66180c019993",
+    "internal/dht/contact.go": "a1fd574c8cc9fa9f95433d69fdd4cb74cde9426390c18751fa599fc0ab3e2f1b",
+    "internal/dht/lookup.go": "d1bb89282e8c4164cad9b3793515d70fbeeeb7e755c52496032b1d75fac2488b",
+    "internal/dht/routing_table.go": "4913ab944f2632aa9c390523b4f3ec4993d49874d35d69c9d348b2d78e17b7c8",
+    "internal/identity/canonical.go": "7fadbdc919d375a4ffbab7597a22e53c0c29b38aa9775efe2ba94430eaebfd75",
+    "internal/identity/identity.go": "36e9d297a375183b8bd28f51fa7d27ed51327baa2fd69dc61ea01d9a29289ac0",
+    "internal/identity/tls.go": "eaff4e042f15ab1822ac382277b2b05098265cc56592f50bc7778900e13607f1",
+    "internal/node/contact_contract_test.go": "56c04fa86acfad240a622b347bf5eb60957fbd3cb8e9dc85f2610fc71812df1d",
+    "internal/node/contacts.go": "fb88495106d7f34f52a382511737a940547ea3aa3d84e91873b9e8998fbc0844",
+    "internal/node/handlers_tunnel.go": "b8e7562142fc7d91685073659e981920c2b6836117b07ea9ee54139968877666",
+    "internal/node/lru_test.go": "2ba19097c68d4a1ac33d5f5ebf10eb9a032eecd9b61913ef2fed85d3ec6bfbb5",
+    "internal/node/metrics.go": "d9f82c1954a9eceb6bb4342c3189c24fec311311c6da52c211020014de14c5bb",
+    "internal/node/node.go": "107bd0e8cf79bac80a0438bfff854a1f8322761cc7c36b320ec81a5c26ca16e8",
+    "internal/node/relay_stats.go": "cf1a67b380a697dbb3db38def56c617770448ab0ae8e7b13c81c4e66192f5826",
+    "internal/node/relay_stats_test.go": "d401037b997b67fcbf34c0bf12ac53f2c54053d89b52c96cab5c9aeef6319ade",
+    "internal/node/replication.go": "193fc4df99c2a2fe1a65bf8aabb4f41150c455e4628bdccf80d14fad1d668280",
+    "internal/node/sequence.go": "e30c6da9710e9aa14a3bf3cf81d23cda0a3f7dcc66d1c43fd88df21cec9ea7f3",
+    "internal/node/tunnel.go": "7d4345d19e3c0a29798e1a35edcc73788b1631d44786e9132479b2cbeb11ec8d",
+    "internal/node/tunnel_negative_test.go": "4f08e7f5d56b13882c29f4bbc052f209c593afee0ea88d6c02b76ed4b39c327c",
+    "internal/nodeid/nodeid.go": "fbd2f63b4d3834dcee14e22d0fa751234eb817aab52ff5829aecdf25392291d7",
+    "internal/protocol/decoder.go": "13b6474889f9b693e46e2b18ccca2bd72300cc522a4d1a2d3a96c781667ad864",
+    "internal/protocol/frame.go": "ca61c54a255dee324802bdb364bfe370bb6cc27170ede2b3112ba3d72fed9296",
+    "internal/protocol/serialization/codec.go": "69dd845186c835bf0485aaea85ed9194159d03564be6861ea5dcc9ac300e26b2",
+    "internal/protocol/serialization/json.go": "dba6b6c03a55411db2cd129edc888d5dd6cd9a9715e494a6999f1d5f0dda1923",
+    "internal/protocol/serialization/msgpack.go": "18ac2a5a03a23bb7a8cfd00e9565396799c0a0887a55a251650047714ca3cda4",
+    "internal/records/record.go": "068b137c3bc6ca6a1d83b339fb594bc0e3ad442ede146e3f3b5f9da1164840d9",
+    "internal/records/store.go": "ad54788226a0d8559b222bc31573cb191a9cd2dbe3466d95b52e2ab99c4dd70c",
+    "internal/rpc/conn.go": "7c6eb000f8def6b031a87d03a250bf574f33b31e1e42e504d6b17cfeb9b471a1",
+    "internal/rpc/manager.go": "153b3e8e1dd578389a837c9784127e2f88ebe58b66eaf49b3eeb6bc06fbd1e04",
+    "internal/rpc/messages.go": "86c0ab6547cdd4e2e92423ead65fd2ba511df163f4698a91eec0ed90731f27dd",
+    "internal/rpc/trust_contract_test.go": "ee8e9c76de93c77361601de7db2384010ad00f8ce04f228095301bdf4bc13061",
+    "internal/rpc/tunnel_messages.go": "8f2a8f2de15e163306d3f2e695262f25cfbfeb5a70df1b4c97cc511ff8e3f1e1",
+    "internal/transport/tcp.go": "f3d3f44153f152125087a2fe53cec922987f5cd8367c34a2d9b3f020553f45dd",
+    "internal/tunnel/crypto.go": "33f77cfe57410145041a1a2edc97e87c706b3cc23f85c35ba8e44ba02ccf3ca2",
+    "internal/tunnel/manager.go": "f0667ee06e3da5e5b04a5a3c4168169d7f8ab16dc14042206716b82376717f15",
+    "internal/tunnel/types.go": "0381e077eab57392c2da64bd613455c5117458de96d1356061c299f616777adc",
+    "scripts/run_stage8.py": "0f30fe5b89c9c2ade326e247ffa0ebcafd452465b1892dab6f02bb7090063a8d",
+    "tests/acceptance_test.go": "5d0b21b84601169893fdeff5722dd1fbca4fef636605f13793cdf542c9ecef13",
+    "tests/bootstrap_shutdown_test.go": "09b669da23cff64494100e0487de76f9e0795d47b9875571687544789b363a12",
+    "tests/decoder_test.go": "fff7d24924eeb8f7815ad3bede1f5c46265ab5b7ebecb8fa3aad6ef17e63f38f",
+    "tests/dht_test.go": "02183949b76db447f8b574f039dc56968c0049aed94495a5bc4604193afef642",
+    "tests/dhtkey_test.go": "ce1549d11a8683fd4861493709f25f36766e0a6da07cacef2af408747b129b69",
+    "tests/file_test.go": "42cc48f9e42f1d4782389822b1f2a476467fbea0e83328e53d813a8c0bdc4c4c",
+    "tests/frame_test.go": "2a853e289fbb70a73c54cc75edd484dbb6f73d53b6fe9fa98aa71dfb189bdc9e",
+    "tests/identity_test.go": "570ed0741aa68b1a205b9222addc4262edd4755d6917f2489020aebdc75c55ee",
+    "tests/lookup_test.go": "c1c6749ba48b6fd4f53366a3e3ef3da16bac7afaa319c0c05433def25cd80ea3",
+    "tests/maintenance_test.go": "00dcf2adb09086f64f2ef8cb0682e643ba0aa6cca48ba307a9d7562e1072a39f",
+    "tests/negative_test.go": "cdb595864408333dd707530e9d6b9da4971d6cd49a1e7434df5b8567c5e6bd2b",
+    "tests/rating_test.go": "f555ffcc3850a50a0a7176f4d60fc6a39db2f315b9aac37cf567966abd448edd",
+    "tests/records_test.go": "49504b6a3eac46a9083cff6c29793e78a8f414cae48393ed251eacdf008222d2",
+    "tests/replay_test.go": "b2a8c43159a453ce759695a368d1c7fc8ae754cfd8bb9292c689df4e75e873bd",
+    "tests/replication_report_test.go": "9f5bc52abbb7cacb32e1d75c564f23f1fb46da77d245f51e09f07de213da8a35",
+    "tests/requestid_test.go": "0eec74b7b7100eabab70c37e90061b7d880859c2d1de10bd98cba2d324a86936",
+    "tests/rpc_test.go": "d05702513c716ecebcb70d81014643e99941e05bb778921a68c3d14aab1d660d",
+    "tests/security_test.go": "ef49b4b76c86b343b7cf493481f91696e83d6120d0bdb1f96f45a7f41b57ee4e",
+    "tests/serialization_test.go": "aa0890c2a6573f603db0bc7795f71417a0c6be9075e5dc9701069dac164c5089",
+    "tests/storage_test.go": "954e94522829e211af896a9bde97cdfde686fe7db7a58c584a045f7fbda4db6f",
+    "tests/tunnel_test.go": "45ce0d0832dc45407aab125b5362bf6961d52034fdff03392d61896c9d251504",
+    "tests/version_test.go": "acfdb3ac47036c39d59bbbbfe7e6b30768b910fac452235052907d8702fa8a81"
+  },
+  "N": 15,
+  "k": 3,
+  "ALPHA": 3,
+  "R": 3,
+  "schemes": [
+    "star",
+    "ring"
+  ],
+  "repetitions": 5,
+  "underlay": "TCP loopback, one Go process",
+  "netem": null,
+  "transport": "TLS 1.3 mTLS",
+  "codec": "msgpack",
+  "relays": 3,
+  "pool": 3,
+  "ttl_s": 180,
+  "refresh_s": 2,
+  "republish_s": 60,
+  "timeout_s": {
+    "read": 5,
+    "write": 5,
+    "lookup": 4,
+    "convergence": 50,
+    "candidate": 8,
+    "get_record": 8,
+    "store": 10,
+    "build": 20,
+    "first_message": 20,
+    "warm_message": 10,
+    "recovery": 25
+  },
+  "time_base": "RFC3339 with offset for events; Go monotonic elapsed milliseconds",
+  "seed_scope": "ControlSeed sets ControlOffset for convergence pairs only",
+  "bootstrap_graph": {
+    "star": "i>0 -> 0",
+    "ring": "i -> (i+1) mod N",
+    "tree": "i>0 -> floor((i-1)/2)",
+    "multi-seed": "1,2 -> 0; i>=3 -> 0,1,2"
+  },
+  "runs": [
+    {
+      "id": "n15-ring-0",
+      "start": "2026-12-01T13:54:54.3003559+03:00",
+      "seed": 8100,
+      "scheme": "ring"
+    },
+    {
+      "id": "n15-ring-1",
+      "start": "2026-12-01T13:55:01.3458603+03:00",
+      "seed": 8101,
+      "scheme": "ring"
+    },
+    {
+      "id": "n15-ring-2",
+      "start": "2026-12-01T13:55:10.5032269+03:00",
+      "seed": 8102,
+      "scheme": "ring"
+    },
+    {
+      "id": "n15-ring-3",
+      "start": "2026-12-01T13:55:19.5664953+03:00",
+      "seed": 8103,
+      "scheme": "ring"
+    },
+    {
+      "id": "n15-ring-4",
+      "start": "2026-12-01T13:55:26.4920404+03:00",
+      "seed": 8104,
+      "scheme": "ring"
+    },
+    {
+      "id": "n15-star-0",
+      "start": "2026-12-01T13:54:19.3311613+03:00",
+      "seed": 8100,
+      "scheme": "star"
+    },
+    {
+      "id": "n15-star-1",
+      "start": "2026-12-01T13:54:26.3013631+03:00",
+      "seed": 8101,
+      "scheme": "star"
+    },
+    {
+      "id": "n15-star-2",
+      "start": "2026-12-01T13:54:33.2542606+03:00",
+      "seed": 8102,
+      "scheme": "star"
+    },
+    {
+      "id": "n15-star-3",
+      "start": "2026-12-01T13:54:40.2627997+03:00",
+      "seed": 8103,
+      "scheme": "star"
+    },
+    {
+      "id": "n15-star-4",
+      "start": "2026-12-01T13:54:47.265905+03:00",
+      "seed": 8104,
+      "scheme": "star"
+    }
+  ]
+}

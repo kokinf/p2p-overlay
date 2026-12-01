@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"p2p-overlay/internal/config"
 	"path/filepath"
 	"strings"
 	"time"
@@ -18,6 +19,9 @@ import (
 	"p2p-overlay/internal/rpc"
 	"p2p-overlay/internal/tunnel"
 )
+
+const appReplayWindow = 10 * time.Minute
+const maxFileBlocks = 65536
 
 func (n *Node) AddAppHistory(msg, status string) {
 	n.AppMu.Lock()
@@ -30,7 +34,8 @@ func (n *Node) handleTunnelBuild(ctx context.Context, remote nodeid.ID, req *pro
 	if err := n.Codec.Unmarshal(req.Payload, &m); err != nil {
 		return nil, err
 	}
-	if len(m.TunnelID) != 16 || len(m.Path) < 4 || len(m.Path) > 6 || m.MaxHops != len(m.Path) || m.HopIndex < 1 || m.HopIndex >= len(m.Path) || m.ExpiresAt <= time.Now().Unix() {
+	now := time.Now()
+	if len(m.TunnelID) != 16 || len(m.Path) < 4 || len(m.Path) > 6 || m.MaxHops != len(m.Path) || m.HopIndex < 1 || m.HopIndex >= len(m.Path) || m.ExpiresAt <= now.Unix() || m.ExpiresAt > now.Add(config.MaxTunnelTTL+30*time.Second).Unix() {
 		return nil, errors.New("invalid route")
 	}
 	if !bytes.Equal(m.SenderID, m.Path[0].NodeID) {
@@ -72,8 +77,7 @@ func (n *Node) handleTunnelBuild(ctx context.Context, remote nodeid.ID, req *pro
 		n.Tunnels.PutReceiver(&tunnel.ReceiverState{
 			PrevID: remote, TunnelID: tid, SenderID: senderID, SenderE2EPub: m.E2EPub,
 			E2EKey: e2eKey, ExpiresAt: time.Unix(m.ExpiresAt, 0),
-			SeenMsgs: make(map[string]bool),
-			Files:    make(map[string]*tunnel.FileReceiveState),
+			Files: make(map[string]*tunnel.FileReceiveState),
 		})
 
 		out, _ := n.Codec.Marshal(rpc.TunnelBuildResponse{
@@ -101,8 +105,21 @@ func (n *Node) handleTunnelBuild(ctx context.Context, remote nodeid.ID, req *pro
 		Version: 1, Type: protocol.FrameTunnelBuild, Payload: payload,
 	})
 	if err != nil {
+		n.Tunnels.DeleteRelay(tid)
 		return nil, err
 	}
+	var result rpc.TunnelBuildResponse
+	if err := n.Codec.Unmarshal(resp.Payload, &result); err != nil || !result.Accepted {
+		n.Tunnels.DeleteRelay(tid)
+		return nil, errors.New("downstream tunnel build rejected")
+	}
+	result.RelayIDs = append([][]byte{n.ID[:]}, result.RelayIDs...)
+	resp.Payload, err = n.Codec.Marshal(result)
+	if err != nil {
+		n.Tunnels.DeleteRelay(tid)
+		return nil, err
+	}
+	log.Printf("[TUNNEL_BUILD_HOP] tunnel=%x node=%s next=%s", tid, n.ID, nextID)
 	return resp, nil
 }
 
@@ -113,10 +130,13 @@ func (n *Node) handleTunnelData(ctx context.Context, remote nodeid.ID, req *prot
 	}
 	var tid [16]byte
 	copy(tid[:], m.TunnelID)
+	if len(m.TunnelID) != len(tid) {
+		return nil, errors.New("invalid tunnel ID")
+	}
 
 	// я — Получатель
+	n.recvMu.Lock()
 	if rState, ok := n.Tunnels.GetReceiver(tid); ok {
-		n.recvMu.Lock()
 		defer n.recvMu.Unlock()
 		if remote != rState.PrevID || time.Now().After(rState.ExpiresAt) {
 			return nil, errors.New("expired receiver tunnel")
@@ -134,8 +154,14 @@ func (n *Node) handleTunnelData(ctx context.Context, remote nodeid.ID, req *prot
 		if len(appMsg.MessageID) != 16 {
 			return nil, errors.New("invalid message id")
 		}
-		dedupKey := rState.SenderID.String() + string(appMsg.MessageID)
-		if n.seenApp[dedupKey] {
+		now := time.Now()
+		expires := time.Unix(appMsg.IssuedAt, 0).Add(appReplayWindow)
+		if !now.Before(expires) || appMsg.IssuedAt > now.Add(30*time.Second).Unix() {
+			return nil, errors.New("application message outside replay window")
+		}
+		digest := sha256.Sum256(append(rState.SenderID[:], appMsg.MessageID...))
+		dedupKey := fmt.Sprintf("%x", digest)
+		if n.seenApp[dedupKey] > now.Unix() {
 			out, _ := n.Codec.Marshal(rpc.TunnelAckResponse{TunnelID: tid[:], Seq: m.Seq, Success: true, Tag: tunnel.AckTag(rState.E2EKey, tid[:], m.Seq, m.Ciphertext)})
 			return &protocol.Frame{Type: protocol.FrameTunnelAck, Payload: out}, nil
 		}
@@ -145,7 +171,7 @@ func (n *Node) handleTunnelData(ctx context.Context, remote nodeid.ID, req *prot
 		// Обработка по типу
 		switch appMsg.Type {
 		case "text":
-			log.Printf("[APP] %s: получен текст: %s", n.ID, string(appMsg.Payload))
+			log.Printf("[APP] %s tunnel=%x seq=%d: получен текст: %s", n.ID, tid, m.Seq, string(appMsg.Payload))
 			n.AddAppHistory(string(appMsg.Payload), "RECEIVED")
 		case "file_meta":
 			if !n.Config.Files.IsEnabled() {
@@ -155,7 +181,7 @@ func (n *Node) handleTunnelData(ctx context.Context, remote nodeid.ID, req *prot
 			if err := n.Codec.Unmarshal(appMsg.Payload, &meta); err != nil {
 				return nil, err
 			}
-			if len(meta.FileID) != 16 || !safeFilename(meta.Filename) || meta.Size <= 0 || meta.Size > 64*1024*1024 || meta.BlockSize < 1 || meta.BlockSize > ChunkSize || meta.TotalBlocks != int((meta.Size+int64(meta.BlockSize)-1)/int64(meta.BlockSize)) || len(meta.SHA256) != 32 || len(rState.Files) >= 4 {
+			if len(meta.FileID) != 16 || !safeFilename(meta.Filename) || meta.Size <= 0 || meta.Size > n.Config.Files.SizeLimit() || meta.BlockSize < 1 || meta.BlockSize > n.Config.Files.BlockLimit() || meta.TotalBlocks > maxFileBlocks || meta.TotalBlocks != int((meta.Size+int64(meta.BlockSize)-1)/int64(meta.BlockSize)) || len(meta.SHA256) != 32 || len(rState.Files) >= 4 || rState.Files[string(meta.FileID)] != nil {
 				return nil, errors.New("invalid file metadata or capacity exceeded")
 			}
 			rState.Files[string(meta.FileID)] = &tunnel.FileReceiveState{
@@ -202,10 +228,13 @@ func (n *Node) handleTunnelData(ctx context.Context, remote nodeid.ID, req *prot
 			return nil, errors.New("unknown application type")
 		}
 
-		n.seenApp[dedupKey] = true
+		if err := n.saveAppReplay(dedupKey, expires.Unix()); err != nil {
+			return nil, fmt.Errorf("persist application receipt: %w", err)
+		}
 		out, _ := n.Codec.Marshal(rpc.TunnelAckResponse{TunnelID: tid[:], Seq: m.Seq, Success: true, Tag: tunnel.AckTag(rState.E2EKey, tid[:], m.Seq, m.Ciphertext)})
 		return &protocol.Frame{Type: protocol.FrameTunnelAck, Payload: out}, nil
 	}
+	n.recvMu.Unlock()
 
 	// я — Ретранслятор
 	if rState, ok := n.Tunnels.GetRelay(tid); ok {
@@ -239,22 +268,31 @@ func (n *Node) handleTunnelClose(ctx context.Context, remote nodeid.ID, req *pro
 	var tid [16]byte
 	copy(tid[:], m.TunnelID)
 
+	if len(m.TunnelID) != len(tid) {
+		return nil, errors.New("invalid tunnel ID")
+	}
+	n.recvMu.Lock()
 	if receiver, ok := n.Tunnels.GetReceiver(tid); ok {
 		if receiver.PrevID != remote {
+			n.recvMu.Unlock()
 			return nil, errors.New("unexpected close source")
 		}
 		n.Tunnels.DeleteReceiver(tid)
 	}
+	n.recvMu.Unlock()
 	if rState, ok := n.Tunnels.GetRelay(tid); ok {
 		if rState.PrevID != remote {
 			return nil, errors.New("unexpected close source")
 		}
 		callCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 		defer cancel()
-		n.RPC.Call(callCtx, rState.NextID, rState.NextAddr, &protocol.Frame{
+		_, err := n.RPC.Call(callCtx, rState.NextID, rState.NextAddr, &protocol.Frame{
 			Version: 1, Type: protocol.FrameTunnelClose, Payload: req.Payload,
 		})
 		n.Tunnels.DeleteRelay(tid)
+		if err != nil {
+			return nil, err
+		}
 	}
 	return &protocol.Frame{Type: protocol.FrameTunnelCloseOk}, nil
 }
@@ -283,12 +321,18 @@ func (n *Node) FinalizeFile(state *tunnel.FileReceiveState) error {
 		return fmt.Errorf("mkdir downloads: %w", err)
 	}
 	path := filepath.Join(n.Config.Files.Directory(), state.Meta.Filename)
-	if err := os.WriteFile(path, data, 0644); err != nil {
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0644)
+	if err != nil {
+		return fmt.Errorf("create download: %w", err)
+	}
+	_, writeErr := file.Write(data)
+	if err := errors.Join(writeErr, file.Close()); err != nil {
+		_ = os.Remove(path)
 		return fmt.Errorf("write file: %w", err)
 	}
 	return nil
 }
 
 func safeFilename(name string) bool {
-	return name != "" && name != "." && name != ".." && len(name) <= 200 && !strings.ContainsAny(name, "/\\:\x00") && filepath.Base(name) == name
+	return filepath.IsLocal(name) && len(name) <= 200 && !strings.ContainsAny(name, "/\\:\x00") && strings.TrimRight(name, " .") == name && filepath.Base(name) == name
 }

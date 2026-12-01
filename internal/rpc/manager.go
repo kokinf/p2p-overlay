@@ -4,10 +4,13 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/tls"
+	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"p2p-overlay/internal/identity"
@@ -17,10 +20,12 @@ import (
 )
 
 const maxConcurrentHandlers = 64
+const applicationProtocol = "p2p-overlay/1+session"
 
 type Handler func(ctx context.Context, remote nodeid.ID, req *protocol.Frame) (*protocol.Frame, error)
 
 type Manager struct {
+	sentBytes    atomic.Uint64
 	ctx          context.Context
 	cancel       context.CancelFunc
 	incoming     map[net.Conn]struct{}
@@ -40,6 +45,7 @@ type Manager struct {
 	pendingPeer map[[16]byte]*conn
 	replayCache map[[16]byte]time.Time
 	sem         chan struct{}
+	handlers    sync.WaitGroup
 
 	closeOnce sync.Once
 	done      chan struct{}
@@ -83,10 +89,12 @@ func (m *Manager) ID() nodeid.ID { return m.id.NodeID() }
 
 func (m *Manager) Serve(ctx context.Context, ln net.Listener) error {
 	config := &tls.Config{
-		Certificates: []tls.Certificate{m.tlsCert},
-		ClientAuth:   tls.RequireAnyClientCert,
-		MinVersion:   tls.VersionTLS13,
-		MaxVersion:   tls.VersionTLS13,
+		Certificates:           []tls.Certificate{m.tlsCert},
+		ClientAuth:             tls.RequireAnyClientCert,
+		MinVersion:             tls.VersionTLS13,
+		MaxVersion:             tls.VersionTLS13,
+		NextProtos:             []string{applicationProtocol},
+		SessionTicketsDisabled: true,
 		VerifyConnection: func(cs tls.ConnectionState) error {
 			if len(cs.PeerCertificates) != 1 {
 				return fmt.Errorf("one identity certificate required")
@@ -165,7 +173,12 @@ func (m *Manager) serveConn(nc net.Conn) {
 		return
 	}
 
-	c := newConn(tlsConn, m.writeTimeout)
+	c, err := newConn(tlsConn, m.writeTimeout)
+	if err != nil {
+		log.Printf("rpc: session setup failed: %v", err)
+		return
+	}
+	c.sentBytes = &m.sentBytes
 	c.dec.MaxPayload = m.maxPayload
 	c.remote = remoteID
 	m.mu.Lock()
@@ -178,15 +191,6 @@ func (m *Manager) serveConn(nc net.Conn) {
 	}
 	m.allConns[c] = struct{}{}
 	m.mu.Unlock()
-
-	defer func() {
-		m.mu.Lock()
-		if m.conns[remoteID] == c {
-			delete(m.conns, remoteID)
-		}
-		m.mu.Unlock()
-		c.close()
-	}()
 
 	m.readLoop(c)
 }
@@ -205,6 +209,9 @@ func (m *Manager) readLoop(c *conn) {
 	for {
 		f, err := c.read(m.timeout)
 		if err != nil {
+			if !errors.Is(err, io.EOF) && !errors.Is(err, net.ErrClosed) {
+				log.Printf("rpc: connection closed peer=%s: %v", c.remote, err)
+			}
 			return
 		}
 		if isResponse(f.Type) {
@@ -213,7 +220,19 @@ func (m *Manager) readLoop(c *conn) {
 		}
 		select {
 		case m.sem <- struct{}{}:
-			go func() { defer func() { <-m.sem }(); m.handleRequest(c, f) }()
+			m.mu.Lock()
+			if m.ctx.Err() != nil {
+				m.mu.Unlock()
+				<-m.sem
+				return
+			}
+			m.handlers.Add(1)
+			m.mu.Unlock()
+			go func() {
+				defer m.handlers.Done()
+				defer func() { <-m.sem }()
+				m.handleRequest(c, f)
+			}()
 		default:
 			_ = c.write(&protocol.Frame{Version: f.Version, Type: protocol.FrameError, RequestID: f.RequestID, Payload: []byte("RPC capacity exceeded")})
 		}
@@ -234,10 +253,15 @@ func (m *Manager) deliver(c *conn, f *protocol.Frame) {
 		case ch <- f:
 		default:
 		}
+	} else {
+		log.Printf("rpc: unmatched response peer=%s request_id=%x", c.remote, f.RequestID)
 	}
 }
 
 func (m *Manager) handleRequest(c *conn, f *protocol.Frame) {
+	if m.handler == nil {
+		return
+	}
 	if !m.reserveReplay(f.RequestID, time.Now()) {
 		log.Printf("rpc: replay or cache capacity rejected request_id=%x peer=%s", f.RequestID, c.remote)
 		return
@@ -287,7 +311,7 @@ func (m *Manager) cleanupReplayCache() {
 }
 
 func (m *Manager) Call(ctx context.Context, remote nodeid.ID, addr string, req *protocol.Frame) (*protocol.Frame, error) {
-	if len(req.Payload) > int(m.maxPayload) {
+	if len(req.Payload)+SessionOverhead > int(m.maxPayload) {
 		return nil, fmt.Errorf("configured payload limit exceeded")
 	}
 	ctx, cancel := context.WithTimeout(ctx, m.timeout)
@@ -354,6 +378,7 @@ func (m *Manager) DialUnverified(ctx context.Context, addr string) (nodeid.ID, e
 		InsecureSkipVerify: true,
 		MinVersion:         tls.VersionTLS13,
 		MaxVersion:         tls.VersionTLS13,
+		NextProtos:         []string{applicationProtocol},
 	}
 	var d net.Dialer
 	nc, err := d.DialContext(ctx, "tcp", addr)
@@ -377,11 +402,21 @@ func (m *Manager) DialUnverified(ctx context.Context, addr string) (nodeid.ID, e
 		return nodeid.ID{}, err
 	}
 
-	c := newConn(tlsConn, m.writeTimeout)
+	c, err := newConn(tlsConn, m.writeTimeout)
+	if err != nil {
+		_ = nc.Close()
+		return nodeid.ID{}, err
+	}
+	c.sentBytes = &m.sentBytes
 	c.dec.MaxPayload = m.maxPayload
 	c.remote = remoteID
 
 	m.mu.Lock()
+	if m.ctx.Err() != nil {
+		m.mu.Unlock()
+		_ = nc.Close()
+		return nodeid.ID{}, m.ctx.Err()
+	}
 	if _, ok := m.conns[remoteID]; ok {
 		m.mu.Unlock()
 		_ = nc.Close()
@@ -413,6 +448,7 @@ func (m *Manager) getOrDial(ctx context.Context, remote nodeid.ID, addr string) 
 		InsecureSkipVerify: true,
 		MinVersion:         tls.VersionTLS13,
 		MaxVersion:         tls.VersionTLS13,
+		NextProtos:         []string{applicationProtocol},
 	}
 
 	var d net.Dialer
@@ -438,7 +474,12 @@ func (m *Manager) getOrDial(ctx context.Context, remote nodeid.ID, addr string) 
 		return nil, fmt.Errorf("remote id mismatch: got %s, want %s", actualID, remote)
 	}
 
-	c := newConn(tlsConn, m.writeTimeout)
+	c, err := newConn(tlsConn, m.writeTimeout)
+	if err != nil {
+		_ = nc.Close()
+		return nil, err
+	}
+	c.sentBytes = &m.sentBytes
 	c.dec.MaxPayload = m.maxPayload
 	c.remote = remote
 
@@ -464,18 +505,23 @@ func (m *Manager) getOrDial(ctx context.Context, remote nodeid.ID, addr string) 
 }
 
 func (m *Manager) Close() {
-	m.closeOnce.Do(func() { close(m.done); m.cancel() })
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	for c := range m.incoming {
-		c.Close()
-	}
-	m.incoming = make(map[net.Conn]struct{})
-	for c := range m.allConns {
-		c.close()
-	}
-	m.allConns = make(map[*conn]struct{})
-	m.conns = map[nodeid.ID]*conn{}
+	m.closeOnce.Do(func() {
+		m.mu.Lock()
+		close(m.done)
+		m.cancel()
+		incoming, connections := m.incoming, m.allConns
+		m.incoming = make(map[net.Conn]struct{})
+		m.allConns = make(map[*conn]struct{})
+		m.conns = map[nodeid.ID]*conn{}
+		m.mu.Unlock()
+		for c := range incoming {
+			_ = c.Close()
+		}
+		for c := range connections {
+			c.close()
+		}
+		m.handlers.Wait()
+	})
 }
 
 func isResponse(t protocol.FrameType) bool {
@@ -511,6 +557,16 @@ func (m *Manager) Connect(ctx context.Context, remote nodeid.ID, address string)
 	defer cancel()
 	_, err := m.getOrDial(ctx, remote, address)
 	return err
+}
+
+func (m *Manager) Disconnect(remote nodeid.ID) {
+	m.mu.Lock()
+	c := m.conns[remote]
+	delete(m.conns, remote)
+	m.mu.Unlock()
+	if c != nil {
+		c.close()
+	}
 }
 
 func (m *Manager) SetAdmissionAllowlist(ids []nodeid.ID) {
@@ -560,3 +616,5 @@ func (m *Manager) reserveReplay(id [16]byte, now time.Time) bool {
 	m.replayCache[id] = now
 	return true
 }
+
+func (m *Manager) SentFrameBytes() uint64 { return m.sentBytes.Load() }

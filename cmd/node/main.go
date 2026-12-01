@@ -33,9 +33,13 @@ func main() {
 		return
 	}
 
+	interactive := len(os.Args) == 3 && os.Args[1] == "console"
 	path := "internal/config/config.yaml"
 	if len(os.Args) > 1 {
 		path = os.Args[1]
+	}
+	if interactive {
+		path = os.Args[2]
 	}
 	cfg, err := config.Load(path)
 	if err != nil {
@@ -47,6 +51,9 @@ func main() {
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()
+	if interactive {
+		go func() { runConsole(ctx, n, os.Stdin, os.Stdout); cancel() }()
+	}
 	if err := n.Run(ctx); err != nil {
 		log.Fatal(err)
 	}

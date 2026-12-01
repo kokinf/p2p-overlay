@@ -1,0 +1,5 @@
+node-6-1  | 2026/12/01 05:59:53 [TUNNEL_HOP] node=cc76d2193aa54df5c7c871099ddca588fd2d0fbe25d752c816e739ec54e0e93c tunnel=fe0ca6abaa56e24a0bd05239466321c2 seq=1 next=42d84c2d51e22be0f7d77ee6eaffd4d55e7eb775fa839f946437a9fc6cec8d8d
+node-4-1  | 2026/12/01 05:59:53 [TUNNEL_HOP] node=162e8ce8856e532043fe01fcd8c03b347e8b8b04fa03097a2b345b04fda24e90 tunnel=fe0ca6abaa56e24a0bd05239466321c2 seq=1 next=05177dd74e4c6e98ddd346424b5ed0ae238e10a73a8d522f3c475f739d616ef8
+node-1-1  | 2026/12/01 05:59:53 [TUNNEL_HOP] node=42d84c2d51e22be0f7d77ee6eaffd4d55e7eb775fa839f946437a9fc6cec8d8d tunnel=fe0ca6abaa56e24a0bd05239466321c2 seq=1 next=162e8ce8856e532043fe01fcd8c03b347e8b8b04fa03097a2b345b04fda24e90
+node-3-1  | 2026/12/01 05:59:53 [APP] 05177dd74e4c6e98ddd346424b5ed0ae238e10a73a8d522f3c475f739d616ef8 tunnel=fe0ca6abaa56e24a0bd05239466321c2 seq=1: получен текст: relay-check-de54427ecf02
+node-0-1  | 2026/12/01 05:59:53 [EXPERIMENT] sample=0 operation=message success=true duration_ms=42

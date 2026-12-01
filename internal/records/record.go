@@ -7,8 +7,8 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
-	"net"
-	"strconv"
+	"p2p-overlay/internal/dht"
+
 	"strings"
 	"time"
 
@@ -96,7 +96,7 @@ func (r *NodeRecord) Validate() error {
 		if len(addr) > 255 {
 			return errors.New("address exceeds canonical length limit")
 		}
-		if err := validateAddress(addr); err != nil {
+		if err := dht.ValidateAddress(addr); err != nil {
 			return fmt.Errorf("invalid address %q: %w", addr, err)
 		}
 	}
@@ -123,30 +123,9 @@ func (r *NodeRecord) Validate() error {
 	return nil
 }
 
-func validateAddress(addr string) error {
-	host, portStr, err := net.SplitHostPort(addr)
-	if err != nil {
-		return err
-	}
-	if host == "" {
-		return errors.New("empty host")
-	}
-	port, err := strconv.Atoi(portStr)
-	if err != nil {
-		return fmt.Errorf("invalid port: %w", err)
-	}
-	if port < 1 || port > 65535 {
-		return fmt.Errorf("port out of range: %d", port)
-	}
-	return nil
-}
-
 func (r *NodeRecord) DHTKey() nodeid.ID {
-	var keyStr string
 	if r.Alias != "" {
-		keyStr = fmt.Sprintf("alias:%s", NormalizeAlias(r.Alias))
-	} else {
-		keyStr = fmt.Sprintf("node:%s", r.NodeID.String())
+		return sha256.Sum256([]byte("alias:" + NormalizeAlias(r.Alias)))
 	}
-	return sha256.Sum256([]byte(keyStr))
+	return sha256.Sum256(append([]byte("node:"), r.NodeID[:]...))
 }

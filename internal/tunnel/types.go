@@ -52,7 +52,6 @@ type ReceiverState struct {
 	SenderE2EPub []byte
 	E2EKey       []byte
 	ExpiresAt    time.Time
-	SeenMsgs     map[string]bool
 	Files        map[string]*FileReceiveState
 }
 

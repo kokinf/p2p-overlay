@@ -55,7 +55,19 @@ downloads/
 
 **/identity.key
 **/record-sequence
+**/record-floors/
+**/app-replay/
 
 !/results/trust-validation/
 
 !/results/verification.json
+
+!/results/stage8-loopback/
+/results/stage8-loopback/collection/
+
+!/results/remediation/
+!/results/remediation/relay-capture/delivery.log
+!/results/stage8-session/
+/results/stage8-session/**/collection/
+!/results/stage8-session/relay-capture/delivery.log
+!/results/stage8-session/transport/*.log

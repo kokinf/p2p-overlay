@@ -6,7 +6,9 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io"
 	"log"
+	"math"
 	mrand "math/rand"
 	"os"
 	"path/filepath"
@@ -55,8 +57,8 @@ func (n *Node) selectRelays(exclude nodeid.ID, count int) []*dht.Contact {
 			si := profiles[candidates[i].ID]
 			sj := profiles[candidates[j].ID]
 
-			if (si.ConsecutiveFailures > 2) != (sj.ConsecutiveFailures > 2) {
-				return si.ConsecutiveFailures <= 2
+			if (si.ConsecutiveFailures >= n.Config.Tunnel.FailureLimit()) != (sj.ConsecutiveFailures >= n.Config.Tunnel.FailureLimit()) {
+				return si.ConsecutiveFailures < n.Config.Tunnel.FailureLimit()
 			}
 
 			if si.EMASuccess != sj.EMASuccess {
@@ -128,6 +130,7 @@ func (n *Node) BuildTunnel(ctx context.Context, receiverID nodeid.ID, relayCount
 				n.RelayProfiler.Update(c.ID, err == nil, time.Since(start).Seconds())
 			}
 			if err != nil && ctx.Err() == nil {
+				log.Printf("[RELAY_REJECT] id=%s reason=unreachable", c.ID)
 				n.RT.Remove(c.ID)
 			}
 		}(c)
@@ -190,9 +193,16 @@ func (n *Node) BuildTunnel(ctx context.Context, receiverID nodeid.ID, relayCount
 	}
 
 	var buildResp rpc.TunnelBuildResponse
-	n.Codec.Unmarshal(resp.Payload, &buildResp)
-	if !buildResp.Accepted {
+	if err := n.Codec.Unmarshal(resp.Payload, &buildResp); err != nil || !buildResp.Accepted {
 		return nil, fmt.Errorf("туннель отклонен: %s", buildResp.Reason)
+	}
+	if len(buildResp.RelayIDs) != len(relays) || buildResp.HopIndex != len(path)-1 {
+		return nil, errors.New("incomplete tunnel build acknowledgements")
+	}
+	for i, relay := range relays {
+		if !bytes.Equal(buildResp.RelayIDs[i], relay.ID[:]) {
+			return nil, errors.New("unexpected relay build acknowledgement")
+		}
 	}
 
 	transcript := append(append(append([]byte("tunnel-response-v1"), tid[:]...), e2ePub...), buildResp.ReceiverE2EPub...)
@@ -225,8 +235,10 @@ func (n *Node) getActiveTunnel(receiverID nodeid.ID) *tunnel.Tunnel {
 func (n *Node) SendMessage(ctx context.Context, receiverID nodeid.ID, msg string) error {
 	n.sendMu.Lock()
 	defer n.sendMu.Unlock()
-	if err := n.ensureTunnelPool(ctx, receiverID); err != nil {
-		return err
+	if n.getActiveTunnel(receiverID) == nil {
+		if err := n.ensureTunnelPool(ctx, receiverID); err != nil && n.getActiveTunnel(receiverID) == nil {
+			return err
+		}
 	}
 	return n.sendAppEnvelope(ctx, receiverID, "text", []byte(msg), true)
 }
@@ -236,37 +248,39 @@ func (n *Node) SendFile(ctx context.Context, receiverID nodeid.ID, filePath stri
 	if !n.Config.Files.IsEnabled() {
 		return errors.New("file service disabled")
 	}
-	if !n.Config.Files.IsEnabled() {
-		return errors.New("file service disabled")
-	}
 	n.sendMu.Lock()
 	defer n.sendMu.Unlock()
 	if err := n.ensureTunnelPool(ctx, receiverID); err != nil {
 		return err
 	}
-	info, err := os.Stat(filePath)
+	file, err := os.Open(filePath)
 	if err != nil {
 		return err
 	}
-	if info.Size() <= 0 || info.Size() > 64*1024*1024 {
-		return errors.New("file size must be 1..64 MiB")
-	}
-	data, err := os.ReadFile(filePath)
+	defer file.Close()
+	data, err := io.ReadAll(io.LimitReader(file, n.Config.Files.SizeLimit()+1))
 	if err != nil {
 		return fmt.Errorf("чтение файла: %w", err)
+	}
+	if len(data) == 0 || int64(len(data)) > n.Config.Files.SizeLimit() {
+		return fmt.Errorf("file size must be 1..%d bytes", n.Config.Files.SizeLimit())
 	}
 
 	hash := sha256.Sum256(data)
 	var fileID [16]byte
 	rand.Read(fileID[:])
 
+	blockSize := n.fileBlockLimit()
+	if blockSize == 0 || (len(data)+blockSize-1)/blockSize > maxFileBlocks {
+		return errors.New("file exceeds the block count allowed by the configured frame limit")
+	}
 	meta := rpc.FileMetadataRequest{
 		FileID:      fileID[:],
 		Filename:    filepath.Base(filePath),
 		Size:        int64(len(data)),
 		SHA256:      hash[:],
-		BlockSize:   ChunkSize,
-		TotalBlocks: (len(data) + ChunkSize - 1) / ChunkSize,
+		BlockSize:   blockSize,
+		TotalBlocks: (len(data) + blockSize - 1) / blockSize,
 	}
 
 	// Отправляем метаданные
@@ -277,7 +291,7 @@ func (n *Node) SendFile(ctx context.Context, receiverID nodeid.ID, filePath stri
 
 	// Отправляем блоки
 	for i := 0; i < meta.TotalBlocks; i++ {
-		start, end := i*ChunkSize, (i+1)*ChunkSize
+		start, end := i*blockSize, (i+1)*blockSize
 		if end > len(data) {
 			end = len(data)
 		}
@@ -295,8 +309,22 @@ func (n *Node) SendFile(ctx context.Context, receiverID nodeid.ID, filePath stri
 }
 
 // универсальная отправка E2E-сообщения
+func (n *Node) fileBlockLimit() int {
+	limit := n.Config.Protocol.MaxFramePayload
+	if limit == 0 {
+		limit = protocol.MaxFramePayload
+	}
+	firstTooLarge := sort.Search(n.Config.Files.BlockLimit()+1, func(size int) bool {
+		block, _ := n.Codec.Marshal(rpc.FileBlockRequest{FileID: make([]byte, 16), BlockIdx: maxFileBlocks - 1, Data: make([]byte, size)})
+		app, _ := n.Codec.Marshal(rpc.AppMessageRequest{MessageID: make([]byte, 16), IssuedAt: math.MaxInt64, Type: "file_block", Payload: block})
+		frame, _ := n.Codec.Marshal(rpc.TunnelDataRequest{TunnelID: make([]byte, 16), HopIndex: MaxRelays + 1, Seq: math.MaxUint64, Nonce: make([]byte, 12), Ciphertext: make([]byte, len(app)+16)})
+		return len(frame)+rpc.SessionOverhead > limit
+	})
+	return max(0, firstTooLarge-1)
+}
+
 func (n *Node) sendAppEnvelope(ctx context.Context, receiverID nodeid.ID, msgType string, payload []byte, allowRetry bool) error {
-	appMsg := rpc.AppMessageRequest{MessageID: make([]byte, 16), Type: msgType, Payload: payload}
+	appMsg := rpc.AppMessageRequest{MessageID: make([]byte, 16), IssuedAt: time.Now().Unix(), Type: msgType, Payload: payload}
 	if _, err := rand.Read(appMsg.MessageID); err != nil {
 		return err
 	}
@@ -344,8 +372,17 @@ func (n *Node) sendEnvelope(ctx context.Context, receiverID nodeid.ID, appMsg rp
 	resp, err := n.RPC.Call(callCtx, nextHop.ID, nextHop.Address, &protocol.Frame{
 		Version: 1, Type: protocol.FrameTunnelData, Payload: payloadBytes,
 	})
+	if err == nil {
+		var ack rpc.TunnelAckResponse
+		if n.Codec.Unmarshal(resp.Payload, &ack) != nil || !ack.Success || !bytes.Equal(ack.TunnelID, activeTun.ID[:]) || ack.Seq != dataReq.Seq || !tunnel.VerifyAck(activeTun.E2EKey, activeTun.ID[:], seq, ciphertext, ack.Tag) {
+			err = errors.New("invalid tunnel ACK")
+		}
+	}
 
 	if err != nil {
+		if allowRetry {
+			n.recovery = RecoveryObservation{Detected: time.Now()}
+		}
 		n.Tunnels.UpdateState(activeTun.ID, tunnel.StateDegraded)
 		for _, hop := range activeTun.Path[1 : len(activeTun.Path)-1] {
 			c := &dht.Contact{ID: hop.ID, Address: hop.Address}
@@ -361,24 +398,35 @@ func (n *Node) sendEnvelope(ctx context.Context, receiverID nodeid.ID, appMsg rp
 			}
 		}
 		if allowRetry {
-			for _, other := range n.Tunnels.ListSender() {
-				if other.ReceiverID == receiverID && other.State == tunnel.StateActive {
-					n.Tunnels.UpdateState(other.ID, tunnel.StateDegraded)
+			for reserve := n.getActiveTunnel(receiverID); reserve != nil; reserve = n.getActiveTunnel(receiverID) {
+				selected := time.Now()
+				if err := n.sendEnvelope(ctx, receiverID, appMsg, false); err == nil {
+					n.recovery.ReserveID = reserve.ID
+					n.recovery.Selected = selected
+					n.recovery.Acknowledged = time.Now()
+					n.recovery.SelectionMS = float64(selected.Sub(n.recovery.Detected).Microseconds()) / 1000
+					n.recovery.AckMS = float64(n.recovery.Acknowledged.Sub(n.recovery.Detected).Microseconds()) / 1000
+					if err := n.ensureTunnelPool(ctx, receiverID); err != nil {
+						log.Printf("[TUNNEL] pool replenishment: %v", err)
+					}
+					return nil
+				}
+				n.Tunnels.UpdateState(reserve.ID, tunnel.StateDegraded)
+				if ctx.Err() != nil {
+					return ctx.Err()
 				}
 			}
-			if _, buildErr := n.BuildTunnel(ctx, receiverID, n.relayCount()); buildErr != nil {
-				return buildErr
+			if err := n.sendEnvelope(ctx, receiverID, appMsg, false); err != nil {
+				return err
 			}
-			return n.sendEnvelope(ctx, receiverID, appMsg, false)
+			if err := n.ensureTunnelPool(ctx, receiverID); err != nil {
+				log.Printf("[TUNNEL] pool replenishment: %v", err)
+			}
+			return nil
 		}
 		return fmt.Errorf("отказ туннеля: %w", err)
 	}
 
-	var ack rpc.TunnelAckResponse
-	n.Codec.Unmarshal(resp.Payload, &ack)
-	if !ack.Success || !bytes.Equal(ack.TunnelID, activeTun.ID[:]) || ack.Seq != dataReq.Seq || !tunnel.VerifyAck(activeTun.E2EKey, activeTun.ID[:], seq, ciphertext, ack.Tag) {
-		return errors.New("получатель отклонил сообщение")
-	}
 	return nil
 }
 
@@ -442,5 +490,18 @@ func (n *Node) CloseTunnel(ctx context.Context, id [16]byte) error {
 	payload, _ := n.Codec.Marshal(rpc.TunnelCloseRequest{TunnelID: id[:]})
 	_, err := n.RPC.Call(ctx, t.Path[1].ID, t.Path[1].Address, &protocol.Frame{Version: 1, Type: protocol.FrameTunnelClose, Payload: payload})
 	n.Tunnels.UpdateState(id, tunnel.StateDead)
+	n.Tunnels.DeleteSender(id)
 	return err
+}
+
+type RecoveryObservation struct {
+	Detected, Selected, Acknowledged time.Time
+	ReserveID                        [16]byte
+	SelectionMS, AckMS               float64
+}
+
+func (n *Node) LastRecovery() RecoveryObservation {
+	n.sendMu.Lock()
+	defer n.sendMu.Unlock()
+	return n.recovery
 }
